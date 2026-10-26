@@ -71,6 +71,47 @@ Esas claves son **locales** y solo sirven en tu PC. No las compartas ni las uses
 
 **Prefijos de commit:** `feat:` (algo nuevo), `fix:` (corrección), `chore:` (configuración), `docs:` (documentación).
 
+### Casos frecuentes con ramas
+
+`main` solo tiene lo que ya se integró con un pull request. Según lo que necesites:
+
+**Tu tarea anterior aún no está en `main` y la nueva depende de ella**
+
+- Lo ideal: pide el merge de la anterior y luego crea la rama nueva desde `main`. Por eso conviene hacer PR chicos y que se integren rápido.
+- Si no puedes esperar, crea la rama nueva **desde tu rama anterior**:
+  ```bash
+  git switch feature/tarea-anterior
+  git switch -c feature/tarea-nueva
+  ```
+  Cuando la anterior ya esté en `main`, actualiza la nueva:
+  ```bash
+  git switch main
+  git pull
+  git switch feature/tarea-nueva
+  git merge main
+  ```
+
+**Encontraste un error en algo que ya está en `main`**
+
+La corrección es una tarea más, con su propia rama y su PR:
+```bash
+git switch main
+git pull
+git switch -c fix/descripcion-del-error
+```
+Usa el prefijo `fix:` en el commit.
+
+**Alguien integró algo a `main` mientras trabajabas en tu rama**
+
+Trae lo nuevo de `main` a tu rama, sin perder tu trabajo:
+```bash
+git switch main
+git pull
+git switch feature/tu-tarea
+git merge main
+```
+Hazlo cada vez que te avisen que algo que necesitas ya está en `main`, y siempre antes de abrir tu PR.
+
 ### Migraciones
 
 - **Todo cambio de base de datos va en una migración.** Nunca se modifica nada a mano en el panel de Supabase: las cuentas de esta etapa son temporales y todo debe poder reconstruirse desde el repositorio.
