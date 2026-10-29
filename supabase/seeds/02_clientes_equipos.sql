@@ -16,6 +16,13 @@ declare
   c       record;
   e       record;
 begin
+  -- Primero se revisa si ya hay clientes. Si hay al menos uno, no se
+  -- inserta nada: ni clientes, ni contactos, ni sedes, ni equipos.
+  if exists (select 1 from public.clientes) then
+    raise notice 'Ya hay clientes: no se insertan datos de prueba.';
+    return;
+  end if;
+
   select id into v_rp   from public.empresas where nombre = 'RP Tech Demo';
   select id into v_otra from public.empresas where nombre = 'Otra Empresa Demo';
 
