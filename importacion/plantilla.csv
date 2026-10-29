@@ -1,0 +1,3 @@
+razon_social,ruc,telefono,email,soporte_vigente,contacto_nombre,contacto_cargo,contacto_telefono,contacto_email,sede_nombre,direccion,distrito,referencia,linea,modelo,numero_serie,cabezal_modelo,cabezal_cantidad,fecha_instalacion
+"TEXTILES ANDINOS S.A.C.",20123456789,999111001,andinos@rptech.test,true,"María Quispe","Jefa de Planta",999111101,mquispe@rptech.test,"Planta Principal","Av. Los Frutales 120",Ate,"Frente a la plaza",Sublimación,DTG 1000,SN-1001,Epson i3200,4,2026-02-15
+"TEXTILES ANDINOS S.A.C.",20123456789,999111001,andinos@rptech.test,true,"María Quispe","Jefa de Planta",999111101,mquispe@rptech.test,"Planta Principal","Av. Los Frutales 120",Ate,"Frente a la plaza",DTF,DTF 600,SN-1004,Epson DX5,2,2026-03-20

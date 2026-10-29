@@ -185,6 +185,111 @@ Se crean solos con `npx supabase db reset`. Todos usan la contraseña indicada e
 
 ---
 
+## Importar clientes y equipos
+
+`scripts/importar_clientes_equipos.py` carga clientes y equipos desde un CSV a la base, dentro de una sola empresa.
+
+### Qué hace
+
+1. Lee el CSV y lo vuelca en la tabla de staging `importacion.carga_clientes_equipos` (la borra antes).
+2. Valida cada fila: si algo no cuadra, la marca como inválida y sigue; las filas válidas se importan igual.
+3. En una sola transacción:
+   - **clientes**: crea o actualiza por `empresa_id` + `ruc`.
+   - **contactos** y **sedes**: crea o actualiza por `empresa_id` + `cliente_id` + `nombre`. Si el cliente no tiene sede principal, marca la primera como principal.
+   - **equipos**: crea o actualiza por `empresa_id` + `numero_serie`, y lo asigna a la sede de la fila.
+4. Imprime un resumen final con cuántos registros se crearon y cuántos se actualizaron.
+
+### Formato del CSV
+
+UTF-8, con los **19 encabezados en este orden exacto**:
+
+```text
+razon_social,ruc,telefono,email,soporte_vigente,contacto_nombre,contacto_cargo,contacto_telefono,contacto_email,sede_nombre,direccion,distrito,referencia,linea,modelo,numero_serie,cabezal_modelo,cabezal_cantidad,fecha_instalacion
+```
+
+Si el orden o los nombres no coinciden, el script avisa y no importa nada.
+
+Ejemplo de filas:
+
+```csv
+"Textiles Andinos S.A.C.",20123456789,999111001,andinos@rptech.test,true,"María Quispe","Jefa de Planta",999111101,mquispe@rptech.test,"Planta Principal","Av. Los Frutales 120",Ate,"Frente a la plaza",Sublimación,DTG 1000,SN-1001,Epson i3200,4,2026-02-15
+```
+
+Una plantilla lista para usar está en `importacion/plantilla.csv`.
+
+### Qué se valida
+
+| Campo | Regla |
+|---|---|
+| `ruc` | 11 dígitos |
+| `numero_serie` | No vacío |
+| `linea` | Existe en el catálogo de la empresa (ignora mayúsculas y tildes) |
+| `cabezal_modelo` | Existe en el catálogo de la empresa (ignora mayúsculas y tildes) |
+| `cabezal_cantidad` | Uno de 1, 2, 3, 4, 6 u 8 |
+| `fecha_instalacion` | `YYYY-MM-DD`, `DD/MM/YYYY` o `DD-MM-YYYY` |
+| `soporte_vigente` | `true` o `false` |
+
+### Cómo ejecutarlo
+
+Necesitas Python 3 con `psycopg2` y la base local levantada (`npx supabase start`).
+
+```bash
+python scripts/importar_clientes_equipos.py importacion/plantilla.csv --empresa "RP Tech Demo"
+```
+
+La **empresa** se indica con `--empresa`, por nombre o por RUC:
+
+```bash
+python scripts/importar_clientes_equipos.py importacion/plantilla.csv --empresa "RP Tech Demo"
+python scripts/importar_clientes_equipos.py importacion/plantilla.csv --empresa 20100000001
+```
+
+El **DB URL** es opcional; por defecto usa la base local de Supabase (`postgresql://postgres:postgres@127.0.0.1:54322/postgres`). Para apuntar a otra base:
+
+```bash
+python scripts/importar_clientes_equipos.py importacion/plantilla.csv --empresa "RP Tech Demo" --db-url "postgresql://usuario:clave@host:5432/base"
+```
+
+### Filas inválidas
+
+No detienen la importación. Cada fila inválida aparece en el resumen con su número de fila y el motivo:
+
+```text
+--- ERRORES DETALLADOS ---
+  Fila 1:
+    - RUC invalido: '1234567890' (debe ser 11 digitos)
+```
+
+Las filas válidas del mismo archivo sí se importan.
+
+### Idempotencia y transacciones
+
+- **Idempotente**: importar dos veces el mismo CSV no crea duplicados; la segunda vez los registros salen como actualizados.
+- **Transaccional**: los pasos de clientes, contactos, sedes y equipos van en una sola transacción. Si algo falla, no queda ningún cambio a medias.
+
+### Revisar el resumen
+
+Al terminar, el script imprime un resumen con los totales y los conteos de creations y updates:
+
+```text
+=== RESUMEN DE IMPORTACION ===
+Total filas leidas:     2
+Filas validas:          2
+Filas invalidas:        0
+
+--- RESULTADOS ---
+Clientes:       0 creados, 2 actualizados
+Contactos:      0 creados, 2 actualizados
+Sedes:          0 creadas, 2 actualizadas
+Equipos:        0 creados, 2 actualizados
+
+[OK] Importacion completada sin errores de datos.
+```
+
+Si hubo filas inválidas, en lugar de `[OK]` aparece `[WARN]` con cuántas fueron.
+
+---
+
 ## Definición de terminado
 
 Una tarea está terminada cuando:
