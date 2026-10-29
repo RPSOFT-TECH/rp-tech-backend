@@ -29,7 +29,7 @@ begin
   for c in
     select * from (values
       ('rp',   'TEXTILES ANDINOS S.A.C.',   '20123456789', '999111001', 'andinos@rptech.test',     true),
-      ('rp',   'STAMPADOS PERÚ S.R.L.',     '20123456790', '999111002', 'stamped@rptech.test',     true),
+      ('rp',   'ESTAMPADOS PERÚ S.R.L.',    '20123456790', '999111002', 'stamped@rptech.test',     true),
       ('rp',   'IMPRESIONES DEL SUR S.A.C.','20123456791', '999111003', 'sur@rptech.test',         false),
       ('rp',   'TEXTILES SACHA S.A.C.',     '20123456792', '999111004', 'sacha@rptech.test',       false),
       ('rp',   'COLOR Y TEXTURA S.A.C.',    '20123456793', '999111005', 'color@rptech.test',       true),
@@ -58,8 +58,8 @@ begin
       ('rp', 'TEXTILES ANDINOS S.A.C.',   'María Quispe',       'Jefa de Planta',          '999111101', 'mquispe@rptech.test'),
       ('rp', 'TEXTILES ANDINOS S.A.C.',   'Jorge Candia',       'Gerente de Producción',   '999111102', 'jcandia@rptech.test'),
       ('rp', 'TEXTILES ANDINOS S.A.C.',   'Lucía Ramos',        'Coordinadora de Compras', '999111103', 'lramos@rptech.test'),
-      ('rp', 'STAMPADOS PERÚ S.R.L.',     'Diego Fernández',    'Dueño',                   '999111104', 'dfernandez@rptech.test'),
-      ('rp', 'STAMPADOS PERÚ S.R.L.',     'Rosa Meléndez',      'Jefa de Diseño',          '999111105', 'rmelendez@rptech.test'),
+      ('rp', 'ESTAMPADOS PERÚ S.R.L.',    'Diego Fernández',    'Dueño',                   '999111104', 'dfernandez@rptech.test'),
+      ('rp', 'ESTAMPADOS PERÚ S.R.L.',    'Rosa Meléndez',      'Jefa de Diseño',          '999111105', 'rmelendez@rptech.test'),
       ('rp', 'IMPRESIONES DEL SUR S.A.C.','Andrés Vega',        'Jefe de Producción',      '999111106', 'avega@rptech.test'),
       ('rp', 'TEXTILES SACHA S.A.C.',     'Paola Inca',         'Administradora',          '999111107', 'pinca@rptech.test'),
       ('rp', 'TEXTILES SACHA S.A.C.',     'Hugo Cáceres',       'Supervisor de Planta',    '999111108', 'hcaceres@rptech.test'),
@@ -100,7 +100,7 @@ begin
     select * from (values
       ('rp', 'TEXTILES ANDINOS S.A.C.',   'Planta Principal',     'Av. Los Frutales 120',       'Ate',         'Frente a la plaza',        true),
       ('rp', 'TEXTILES ANDINOS S.A.C.',   'Taller Norte',         'Av. El Derby 455',           'Ancón',       'Al lado del parque',        false),
-      ('rp', 'STAMPADOS PERÚ S.R.L.',     'Casa Central',         'Jr. Carabaya 890',           'Lince',       'A dos cuadras del parque',  true),
+      ('rp', 'ESTAMPADOS PERÚ S.R.L.',    'Casa Central',         'Jr. Carabaya 890',           'Lince',       'A dos cuadras del parque',  true),
       ('rp', 'IMPRESIONES DEL SUR S.A.C.','Planta Sur',           'Av. Los Follanos 210',       'San Bartolo','Junto al almacén',        true),
       ('rp', 'IMPRESIONES DEL SUR S.A.C.','Almacén Miraflores',   'Av. Francisco Bolognesi 333', 'Miraflores',  'Portón azul',              false),
       ('rp', 'TEXTILES SACHA S.A.C.',     'Local Ate',            'Av. Santa Cruz 740',         'Ate',         'Frente al mercado',         true),
@@ -142,7 +142,7 @@ begin
   for e in
     select * from (values
       ('rp', 'TEXTILES ANDINOS S.A.C.',   'Sublimación',  'DTG 1000',         'SN-1001', 'Epson i3200', 4,  8, 'Planta Principal'),
-      ('rp', 'STAMPADOS PERÚ S.R.L.',     'Sublimación',  'DTG 800',          'SN-1002', 'Epson i1600', 2, 14, 'Casa Central'),
+      ('rp', 'ESTAMPADOS PERÚ S.R.L.',    'Sublimación',  'DTG 800',          'SN-1002', 'Epson i1600', 2, 14, 'Casa Central'),
       ('rp', 'IMPRESIONES DEL SUR S.A.C.','Sublimación',  'DTG 500',          'SN-1003', 'Epson i3200', 2, 20, 'Planta Sur'),
       ('rp', 'COLOR Y TEXTURA S.A.C.',    'DTF',          'DTF 600',          'SN-1004', 'Epson DX5',   2, 10, 'Nave Industrial'),
       ('rp', 'ACABADOS PREMIUM S.A.C.',   'DTF',          'DTF 400',          'SN-1005', 'Epson DX7',   2, 18, 'Planta de Acabados'),
@@ -152,7 +152,7 @@ begin
       ('rp', 'IMPRESIONES DEL SUR S.A.C.','Calandra',     'Calandra 150',     'SN-1009', null,         null, 30, 'Planta Sur'),
       ('rp', 'ACABADOS PREMIUM S.A.C.',   'UV cama plana','UV 1200',          'SN-1010', 'Epson i3200', 4,  9, 'Planta de Acabados'),
       ('rp', 'TINTORERÍA CENTRAL S.A.C.', 'UV cama plana','UV 800',           'SN-1011', 'Epson XP600', 2, 15, 'Planta Central'),
-      ('rp', 'STAMPADOS PERÚ S.R.L.',     'Ecosolvente',  'Eco 500',          'SN-1012', 'Epson i3200', 2, 22, 'Casa Central'),
+      ('rp', 'ESTAMPADOS PERÚ S.R.L.',    'Ecosolvente',  'Eco 500',          'SN-1012', 'Epson i3200', 2, 22, 'Casa Central'),
       ('rp', 'TEXTILES SACHA S.A.C.',     'Ecosolvente',  'Eco 300',          'SN-1013', 'Konica 512i', 2, 11, 'Local Ate'),
       ('rp', 'GRÁFICA MODERNA S.A.C.',    'Láser',        'Láser 400',        'SN-1014', null,         null, 16, 'Centro de Gráfica'),
       ('rp', 'TEXTILES ANDINOS S.A.C.',   'Láser textil', 'Láser Textil 200', 'SN-1015', null,         null, 26, 'Taller Norte'),

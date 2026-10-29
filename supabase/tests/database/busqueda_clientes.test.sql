@@ -30,7 +30,7 @@ $$;
 -- =========================================================
 -- 1-3. La función auxiliar de normalización
 -- =========================================================
-select is(public.normalizar_texto('Stampados PERÚ S.R.L.'), 'stampados peru s.r.l.',
+select is(public.normalizar_texto('Estampados PERÚ S.R.L.'), 'estampados peru s.r.l.',
   'La normalización quita acentos y pasa a minúsculas');
 select is(public.normalizar_texto('  TEXTILES ANDINOS  '), 'textiles andinos',
   'La normalización recorta los espacios sobrantes');
@@ -59,9 +59,9 @@ select is((select count(*)::int from public.buscar_clientes('TEXTILES')),
 select is((select count(*)::int from public.buscar_clientes('andinos')),
   1, 'Buscar "andinos" trae solo TEXTILES ANDINOS S.A.C.');
 select is((select count(*)::int from public.buscar_clientes('perú')),
-  1, 'Buscar "perú" con acento encuentra STAMPADOS PERÚ S.R.L.');
+  1, 'Buscar "perú" con acento encuentra ESTAMPADOS PERÚ S.R.L.');
 select is((select count(*)::int from public.buscar_clientes('peru')),
-  1, 'Buscar "peru" sin acento también encuentra STAMPADOS PERÚ S.R.L.');
+  1, 'Buscar "peru" sin acento también encuentra ESTAMPADOS PERÚ S.R.L.');
 select is((select count(*)::int from public.buscar_clientes('andina')),
   1, 'Buscar "andina" trae solo el de RP Tech Demo, no COMERCIAL ANDINA de la otra empresa');
 
@@ -97,7 +97,7 @@ select pg_temp.como('coordinador@rptech.test');
 select is(
   (select string_agg(razon_social, '|' order by razon_social)
      from (select razon_social from public.buscar_clientes('a') limit 3) s),
-  'ACABADOS PREMIUM S.A.C.|COLOR Y TEXTURA S.A.C.|GRÁFICA MODERNA S.A.C.',
+  'ACABADOS PREMIUM S.A.C.|COLOR Y TEXTURA S.A.C.|ESTAMPADOS PERÚ S.R.L.',
   'Los resultados vienen ordenados por razón social');
 
 -- =========================================================
@@ -151,8 +151,8 @@ select is((select count(*)::int from public.clientes
              where razon_social = 'TEXTILES ANDINOS S.A.C.'), 1,
   'Existe el cliente TEXTILES ANDINOS S.A.C.');
 select is((select count(*)::int from public.clientes
-             where razon_social = 'STAMPADOS PERÚ S.R.L.'), 1,
-  'Existe el cliente STAMPADOS PERÚ S.R.L.');
+             where razon_social = 'ESTAMPADOS PERÚ S.R.L.'), 1,
+  'Existe el cliente ESTAMPADOS PERÚ S.R.L.');
 select ok((select count(*) from public.clientes
              where empresa_id = (select id from public.empresas where nombre = 'RP Tech Demo')
                and soporte_vigente) >= 2,
@@ -238,7 +238,7 @@ select ok(exists (select 1 from public.buscar_clientes('a')
                    where razon_social = 'ACABADOS PREMIUM S.A.C.'),
   'Con más de 10 coincidencias, la búsqueda trae el primero por razón social');
 select ok(not exists (select 1 from public.buscar_clientes('a')
-                       where razon_social = 'STAMPADOS PERÚ S.R.L.'),
+                       where razon_social = 'SERIGRAFÍA ANDINA S.A.C.'),
   'Con más de 10 coincidencias, la búsqueda corta en la décima');
 
 select * from finish();
