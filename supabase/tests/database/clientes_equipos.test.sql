@@ -416,10 +416,18 @@ select is((select count(*)::int from public.clientes where ruc = '20111111111'),
   'El técnico ve el cliente de su empresa');
 select pg_temp.vuelve_a_postgres();
 
+-- Cuántos clientes tiene Otra Empresa Demo se mide con el dueño, antes de
+-- cambiar de rol: así el dato no depende de cuántas filas haya creado
+-- este mismo archivo ni el seed de datos de prueba.
+create temp table ref_otra on commit drop as
+  select count(*)::int as n from public.clientes
+   where empresa_id = (select id from emp where nombre = 'Otra Empresa Demo');
+grant select on ref_otra to authenticated;
+
 select pg_temp.como('coordinador@otra.test');
 select is((select count(*)::int from public.clientes where empresa_id = (select id from emp where nombre = 'RP Tech Demo')), 0,
   'El coordinador de otra empresa no ve ningún cliente de RP Tech Demo');
-select is((select count(*)::int from public.clientes), 2,
+select is((select count(*)::int from public.clientes), (select n from ref_otra),
   'El coordinador de otra empresa solo ve los clientes de su empresa');
 select pg_temp.vuelve_a_postgres();
 
