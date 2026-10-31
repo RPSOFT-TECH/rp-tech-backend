@@ -1,0 +1,2177 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RP-TECH · Prueba</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --tinta: #13213a;
+  --tinta-2: #24365a;
+  --texto: #1e2a3b;
+  --texto-2: #5b6779;
+  --papel: #f3f5f8;
+  --sup: #ffffff;
+  --linea: #dce2ea;
+  --linea-2: #c6cfdb;
+  --accion: #0a6e8a;
+  --accion-osc: #075a71;
+  --accion-suave: #e3f2f6;
+  --aviso: #8a5200; --aviso-bg: #fff4df; --aviso-borde: #f0d39c;
+  --error: #b42318; --error-bg: #fdecea;
+  --ok: #1e7a46; --ok-bg: #e6f4ec;
+  --r-s: 6px; --r-m: 10px; --r-l: 14px;
+  --sombra: 0 1px 2px rgba(19,33,58,.06), 0 4px 16px rgba(19,33,58,.06);
+  --sombra-alta: 0 12px 40px rgba(19,33,58,.22);
+  --f: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fc: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
+  --nav-h: 64px;
+}
+/* Estados del caso */
+[data-estado="por_programar"] { --e: #5b6779; --e-bg: #eef1f5; }
+[data-estado="programado"]    { --e: #1d4ed8; --e-bg: #e6edfd; }
+[data-estado="en_atencion"]   { --e: #0a6e8a; --e-bg: #e3f2f6; }
+[data-estado="en_espera"]     { --e: #8a5200; --e-bg: #fff4df; }
+[data-estado="atendido"]      { --e: #6d28d9; --e-bg: #f1eafd; }
+[data-estado="cerrado"]       { --e: #1e7a46; --e-bg: #e6f4ec; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: var(--f); font-size: 16px; line-height: 1.45; color: var(--texto); background: var(--papel); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, h4 { margin: 0; line-height: 1.2; color: var(--tinta); }
+h1 { font-family: var(--fc); font-weight: 600; font-size: 30px; letter-spacing: .2px; }
+h2 { font-size: 19px; font-weight: 600; }
+h3 { font-size: 16px; font-weight: 600; }
+p { margin: 0; }
+a { color: var(--accion); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid #5cc3dd; outline-offset: 2px; }
+.oculto { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.mute { color: var(--texto-2); }
+.peq { font-size: 14px; }
+.num { font-family: var(--fc); font-weight: 600; letter-spacing: .3px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---------- Botones ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 8px 16px;
+  border-radius: var(--r-s); border: 1px solid var(--linea-2); background: var(--sup); color: var(--tinta); font-weight: 600;
+  cursor: pointer; text-decoration: none; white-space: nowrap; transition: background .12s, border-color .12s; }
+.btn:hover { background: #f7f9fb; border-color: #aab6c5; }
+.btn.prim { background: var(--accion); border-color: var(--accion); color: #fff; }
+.btn.prim:hover { background: var(--accion-osc); }
+.btn.peligro { color: var(--error); border-color: #e9b4ae; }
+.btn.peligro.lleno { background: var(--error); border-color: var(--error); color: #fff; }
+.btn.fantasma { border-color: transparent; background: transparent; color: var(--accion); padding: 6px 10px; min-height: 36px; }
+.btn.fantasma:hover { background: var(--accion-suave); }
+.btn.mini { min-height: 32px; padding: 4px 10px; font-size: 14px; }
+.btn.grande { min-height: 52px; font-size: 17px; padding: 10px 22px; }
+.btn[disabled] { opacity: .55; cursor: not-allowed; }
+.btn .spin { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: giro .7s linear infinite; }
+@keyframes giro { to { transform: rotate(360deg); } }
+.btn-ancho { width: 100%; }
+
+/* ---------- Campos ---------- */
+.campo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.campo > label, .etq { font-size: 14px; font-weight: 600; color: var(--texto); }
+.campo .ayuda { font-size: 13px; color: var(--texto-2); }
+.campo .err { font-size: 13px; color: var(--error); font-weight: 500; }
+.req::after { content: " *"; color: var(--error); }
+input[type=text], input[type=email], input[type=password], input[type=date], input[type=time], input[type=number], input[type=search], input[type=tel], select, textarea {
+  width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--linea-2); border-radius: var(--r-s); background: var(--sup);
+}
+textarea { min-height: 96px; resize: vertical; line-height: 1.45; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accion); box-shadow: 0 0 0 3px rgba(10,110,138,.18); }
+.con-error input, .con-error textarea, .con-error select, .con-error .opciones { border-color: var(--error) !important; }
+.fila { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.pila { display: flex; flex-direction: column; gap: 14px; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: var(--accion); }
+
+/* Opciones como botones (canal, modalidad, modo...) */
+.opciones { display: flex; flex-wrap: wrap; gap: 8px; border-radius: var(--r-s); }
+.op { min-height: 42px; padding: 8px 14px; border: 1px solid var(--linea-2); border-radius: 999px; background: var(--sup); cursor: pointer; font-weight: 500; }
+.op:hover { border-color: var(--accion); }
+.op[aria-pressed="true"] { background: var(--tinta); border-color: var(--tinta); color: #fff; }
+.op .sug { font-size: 12px; font-weight: 600; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--accion-suave); color: var(--accion); }
+.op[aria-pressed="true"] .sug { background: rgba(255,255,255,.18); color: #fff; }
+
+/* Buscador (combobox) */
+.combo { position: relative; }
+.combo input { padding-left: 38px; }
+.combo .lupa { position: absolute; left: 12px; top: 13px; width: 16px; height: 16px; color: var(--texto-2); pointer-events: none; }
+.combo-lista { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); background: var(--sup); border: 1px solid var(--linea-2);
+  border-radius: var(--r-m); box-shadow: var(--sombra-alta); max-height: 320px; overflow: auto; padding: 4px; margin: 0; list-style: none; }
+.combo-lista li { padding: 9px 12px; border-radius: var(--r-s); cursor: pointer; }
+.combo-lista li[aria-selected="true"], .combo-lista li:hover { background: var(--accion-suave); }
+.combo-lista li .l2 { font-size: 13px; color: var(--texto-2); }
+.combo-lista li.crear { color: var(--accion); font-weight: 600; border-top: 1px solid var(--linea); border-radius: 0 0 var(--r-s) var(--r-s); }
+.combo-lista li.vacio { color: var(--texto-2); cursor: default; background: none; }
+
+/* Elegido */
+.elegido { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 14px 16px; border: 1px solid var(--linea);
+  border-radius: var(--r-m); background: #fafbfd; }
+.elegido > div:first-child { flex: 1; }
+.elegido .t { font-weight: 600; color: var(--tinta); }
+.datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 18px; margin-top: 10px; }
+.dato { min-width: 0; }
+.dato dt, .dato .k { font-size: 13px; color: var(--texto-2); }
+.dato dd, .dato .v { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+
+/* ---------- Pantallas de entrada ---------- */
+.entrada { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.entrada-marca { background: var(--tinta); color: #c9d4e6; padding: 48px; display: flex; flex-direction: column; justify-content: space-between; }
+.entrada-marca .logo { color: #fff; }
+.entrada-marca h1 { color: #fff; font-size: 52px; line-height: 1; margin: 40px 0 16px; }
+.entrada-marca p { max-width: 38ch; font-size: 18px; }
+.entrada-form { padding: 48px; display: flex; align-items: center; justify-content: center; }
+.entrada-form > div { width: 100%; max-width: 440px; }
+.usuarios { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-top: 10px; }
+.usr { text-align: left; padding: 10px 12px; border: 1px solid var(--linea); border-radius: var(--r-m); background: var(--sup); cursor: pointer; }
+.usr:hover { border-color: var(--accion); background: var(--accion-suave); }
+.usr b { display: block; font-size: 15px; color: var(--tinta); }
+.usr span { font-size: 13px; color: var(--texto-2); }
+.usr.sin { opacity: .75; border-style: dashed; }
+.separador { display: flex; align-items: center; gap: 12px; color: var(--texto-2); font-size: 14px; margin: 28px 0 4px; }
+.separador::before, .separador::after { content: ""; flex: 1; height: 1px; background: var(--linea); }
+
+/* Logo: marcas de registro de imprenta */
+.logo { display: inline-flex; align-items: center; gap: 10px; font-family: var(--fc); font-weight: 600; font-size: 22px; letter-spacing: .6px; }
+.reg { display: grid; grid-template-columns: 9px 9px; gap: 3px; }
+.reg i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+.reg i:nth-child(1) { background: #13a6cf; } .reg i:nth-child(2) { background: #d6338a; }
+.reg i:nth-child(3) { background: #f2c230; } .reg i:nth-child(4) { background: #e8edf5; }
+
+/* ---------- Estructura de la app ---------- */
+.app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+.lateral { position: sticky; top: 0; height: 100vh; background: var(--tinta); color: #c9d4e6; display: flex; flex-direction: column; padding: 20px 14px; }
+.lateral .logo { color: #fff; padding: 0 8px; }
+.lateral .empresa { margin: 6px 8px 22px; font-size: 14px; color: #93a3bd; }
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-s); color: #c9d4e6; text-decoration: none; font-weight: 500; }
+.nav a svg { width: 20px; height: 20px; flex: none; }
+.nav a:hover { background: var(--tinta-2); color: #fff; }
+.nav a[aria-current="page"] { background: #fff; color: var(--tinta); }
+.yo { margin-top: auto; padding: 14px 8px 0; border-top: 1px solid #2a3c5f; font-size: 14px; }
+.yo b { color: #fff; display: block; font-size: 15px; }
+.yo .roles { color: #93a3bd; margin: 2px 0 10px; }
+.yo button { background: none; border: 1px solid #3a4d73; color: #c9d4e6; border-radius: var(--r-s); padding: 6px 12px; cursor: pointer; }
+.yo button:hover { color: #fff; border-color: #6b7fa6; }
+.superior { display: none; }
+.principal { min-width: 0; padding: 28px 32px 48px; }
+.contenido { max-width: 1180px; margin: 0 auto; }
+.cabecera { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.cabecera .sub { color: var(--texto-2); margin-top: 4px; }
+.inferior { display: none; }
+
+@media (max-width: 899px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .lateral { display: none; }
+  .superior { display: flex; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 20; background: var(--tinta); color: #fff; padding: 10px 16px; }
+  .superior .logo { font-size: 20px; }
+  .superior .emp { font-size: 13px; color: #93a3bd; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .superior button { background: none; border: 1px solid #3a4d73; color: #c9d4e6; border-radius: var(--r-s); padding: 6px 10px; }
+  .principal { padding: 18px 16px calc(var(--nav-h) + 28px + env(safe-area-inset-bottom)); }
+  .inferior { display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 25; background: var(--sup); border-top: 1px solid var(--linea);
+    padding-bottom: env(safe-area-inset-bottom); }
+  .inferior a { flex: 1; min-height: var(--nav-h); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 12px; font-weight: 600; color: var(--texto-2); text-decoration: none; }
+  .inferior a svg { width: 22px; height: 22px; }
+  .inferior a[aria-current="page"] { color: var(--accion); }
+  h1 { font-size: 27px; }
+  .entrada { grid-template-columns: minmax(0, 1fr); }
+  .entrada-marca { padding: 24px 16px; }
+  .entrada-marca h1 { font-size: 34px; margin: 18px 0 8px; }
+  .entrada-marca p { font-size: 16px; }
+  .entrada-marca .pie { display: none; }
+  .entrada-form { padding: 24px 16px 40px; align-items: flex-start; }
+}
+
+/* ---------- Tarjetas y bloques ---------- */
+.bloque { background: var(--sup); border: 1px solid var(--linea); border-radius: var(--r-l); padding: 20px; }
+.bloque + .bloque { margin-top: 16px; }
+.bloque-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.paso-n { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--tinta); color: #fff; font-family: var(--fc); font-weight: 600; font-size: 16px; margin-right: 10px; flex: none; }
+.paso-t { display: flex; align-items: center; }
+.bloque.inactivo { opacity: .6; }
+.vacio { text-align: center; padding: 36px 16px; color: var(--texto-2); }
+.vacio b { display: block; color: var(--tinta); font-size: 17px; margin-bottom: 4px; }
+.vacio .btn { margin-top: 14px; }
+.aviso { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--r-m); background: var(--aviso-bg); border: 1px solid var(--aviso-borde); color: var(--aviso); font-size: 15px; }
+.aviso.info { background: var(--accion-suave); border-color: #b7dde8; color: var(--accion-osc); }
+.aviso.error { background: var(--error-bg); border-color: #f2c2bd; color: var(--error); }
+.aviso.ok { background: var(--ok-bg); border-color: #b6dcc5; color: var(--ok); }
+
+/* Etiqueta de estado */
+.estado { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--e-bg); color: var(--e); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.estado::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--e); }
+.chip { display: inline-flex; padding: 2px 8px; border-radius: 999px; background: #eef1f5; color: var(--texto-2); font-size: 12px; font-weight: 600; }
+
+/* ---------- Casos ---------- */
+.filtros-estado { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 14px; scrollbar-width: thin; }
+.fe { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--linea-2); background: var(--sup); cursor: pointer; font-weight: 500; }
+.fe .c { font-family: var(--fc); font-weight: 600; font-size: 17px; color: var(--texto-2); }
+.fe[aria-pressed="true"] { background: var(--tinta); border-color: var(--tinta); color: #fff; }
+.fe[aria-pressed="true"] .c { color: #9fd9ea; }
+.fe .pt { width: 8px; height: 8px; border-radius: 50%; background: var(--e, var(--texto-2)); }
+.barra-filtros { display: grid; grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(140px, 1fr)) auto; gap: 10px; margin-bottom: 16px; align-items: end; }
+.tabla-env { background: var(--sup); border: 1px solid var(--linea); border-radius: var(--r-l); overflow: hidden; }
+table.tabla { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tabla th { text-align: left; font-size: 13px; font-weight: 600; color: var(--texto-2); padding: 10px 14px; background: #f8f9fb; border-bottom: 1px solid var(--linea); white-space: nowrap; }
+.tabla td { padding: 12px 14px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+.tabla tr:last-child td { border-bottom: 0; }
+.tabla tbody tr.clic { cursor: pointer; }
+.tabla tbody tr.clic:hover { background: #f6f9fb; }
+.tabla .n { font-family: var(--fc); font-weight: 600; font-size: 17px; color: var(--tinta); white-space: nowrap; }
+.tabla .reg-barra { border-left: 4px solid var(--e); }
+.tarjetas { display: none; }
+.tc { display: block; width: 100%; text-align: left; background: var(--sup); border: 1px solid var(--linea); border-left: 5px solid var(--e); border-radius: var(--r-m);
+  padding: 14px; cursor: pointer; }
+.tc + .tc { margin-top: 10px; }
+.tc .top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.tc .n { font-family: var(--fc); font-weight: 600; font-size: 20px; color: var(--tinta); }
+.tc .cli { font-weight: 600; margin-top: 6px; }
+.tc .met { font-size: 14px; color: var(--texto-2); margin-top: 2px; }
+@media (max-width: 899px) {
+  .barra-filtros { grid-template-columns: 1fr 1fr; }
+  .barra-filtros .bf-q { grid-column: 1 / -1; }
+  .tabla-env.lista-casos { display: none; }
+  .tarjetas { display: block; }
+}
+
+/* Panel lateral (detalle) */
+.velo { position: fixed; inset: 0; background: rgba(19,33,58,.38); z-index: 40; opacity: 0; transition: opacity .18s; }
+.velo.abierto { opacity: 1; }
+.panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100vw); background: var(--papel); z-index: 41; box-shadow: var(--sombra-alta);
+  transform: translateX(100%); transition: transform .22s ease-out; display: flex; flex-direction: column; }
+.panel.abierto { transform: none; }
+.panel-cab { background: var(--sup); border-bottom: 1px solid var(--linea); padding: 16px 20px; border-left: 6px solid var(--e, var(--linea)); }
+.panel-cab .fila-1 { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.panel-cab .numero { font-family: var(--fc); font-weight: 600; font-size: 34px; line-height: 1; color: var(--tinta); }
+.panel-cuerpo { flex: 1; overflow-y: auto; padding: 16px 20px 32px; }
+.acciones-caso { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.seccion-t { font-size: 13px; font-weight: 600; color: var(--texto-2); margin: 22px 0 8px; }
+.seccion-t:first-child { margin-top: 0; }
+.tarjeta-datos { background: var(--sup); border: 1px solid var(--linea); border-radius: var(--r-m); padding: 14px 16px; }
+.tarjeta-datos .datos { margin-top: 0; }
+.incidencia { white-space: pre-wrap; }
+.linea-tiempo { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid var(--linea); }
+.linea-tiempo li { position: relative; padding: 0 0 14px 10px; }
+.linea-tiempo li::before { content: ""; position: absolute; left: -25px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--e, var(--texto-2)); border: 2px solid var(--papel); }
+.linea-tiempo .q { font-size: 13px; color: var(--texto-2); }
+.visita { background: var(--sup); border: 1px solid var(--linea); border-radius: var(--r-m); }
+.visita + .visita { margin-top: 10px; }
+.visita > summary { list-style: none; cursor: pointer; padding: 12px 16px; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.visita > summary::-webkit-details-marker { display: none; }
+.visita > summary .vt { font-weight: 600; color: var(--tinta); }
+.visita .vc { padding: 0 16px 16px; border-top: 1px solid var(--linea); }
+.res { font-size: 13px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
+.res.resuelto { background: var(--ok-bg); color: var(--ok); }
+.res.pendiente { background: var(--aviso-bg); color: var(--aviso); }
+.res.abierta { background: #e6edfd; color: #1d4ed8; }
+.galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.galeria a, .galeria .ft { position: relative; display: block; aspect-ratio: 1; border-radius: var(--r-s); overflow: hidden; background: #e7ebf1; }
+.galeria img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.firmas-ver { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.firmas-ver figure { margin: 0; border: 1px solid var(--linea); border-radius: var(--r-s); padding: 8px; background: #fff; }
+.firmas-ver img { width: 100%; height: 90px; object-fit: contain; }
+.firmas-ver figcaption { font-size: 13px; color: var(--texto-2); }
+.texto-largo { white-space: pre-wrap; }
+@media (max-width: 899px) { .panel-cab { padding: 14px 16px; } .panel-cuerpo { padding: 14px 16px 32px; } }
+
+/* ---------- Nuevo caso ---------- */
+.nc { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.resumen { position: sticky; top: 24px; }
+.resumen .bloque { padding: 18px; }
+.resumen .numero-prev { font-family: var(--fc); font-weight: 600; font-size: 30px; color: #9aa6b6; line-height: 1; }
+.resumen .lst { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
+.resumen .lst li { display: flex; gap: 8px; align-items: flex-start; }
+.resumen .lst li .ic { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--linea-2); flex: none; margin-top: 2px; }
+.resumen .lst li.hecho .ic { border-color: var(--ok); background: var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center/12px no-repeat; }
+.pie-fijo { display: none; }
+.agenda-mini { border: 1px solid var(--linea); border-radius: var(--r-m); background: #fafbfd; padding: 12px 14px; }
+.agenda-mini ol { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.agenda-mini li { display: flex; gap: 12px; align-items: baseline; padding: 8px 10px; border-radius: var(--r-s); background: var(--sup); border: 1px solid var(--linea); }
+.agenda-mini li .h { font-family: var(--fc); font-weight: 600; font-size: 18px; color: var(--tinta); min-width: 48px; }
+.agenda-mini li.cruce { border-color: var(--aviso-borde); background: var(--aviso-bg); }
+.agenda-mini li.nueva { border-style: dashed; border-color: var(--accion); background: var(--accion-suave); }
+.interruptor { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; }
+.interruptor input { appearance: none; width: 44px; height: 26px; border-radius: 999px; background: var(--linea-2); position: relative; cursor: pointer; transition: background .15s; margin: 0; }
+.interruptor input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+.interruptor input:checked { background: var(--accion); }
+.interruptor input:checked::after { transform: translateX(18px); }
+.exito { text-align: center; padding: 48px 20px; }
+.exito .numero { font-family: var(--fc); font-weight: 600; font-size: 64px; line-height: 1; color: var(--tinta); margin: 10px 0; }
+.exito .acc { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
+@media (max-width: 1099px) {
+  .nc { grid-template-columns: minmax(0, 1fr); }
+  .resumen { display: none; }
+  .pie-fijo { display: flex; position: sticky; bottom: 0; margin: 16px -16px 0; padding: 12px 16px; background: rgba(243,245,248,.96); border-top: 1px solid var(--linea); gap: 10px; z-index: 5; }
+  .pie-fijo .btn { flex: 1; }
+}
+@media (max-width: 899px) { .pie-fijo { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); } }
+
+/* ---------- Agenda ---------- */
+.agenda-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.agenda-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.ag-col { background: var(--sup); border: 1px solid var(--linea); border-radius: var(--r-l); padding: 14px; }
+.ag-col h3 { display: flex; justify-content: space-between; margin-bottom: 10px; }
+.ag-item { display: grid; grid-template-columns: 56px 1fr; gap: 10px; padding: 10px; border-radius: var(--r-s); border: 1px solid var(--linea); border-left: 4px solid var(--e); cursor: pointer; background: var(--sup); width: 100%; text-align: left; }
+.ag-item + .ag-item { margin-top: 8px; }
+.ag-item .h { font-family: var(--fc); font-weight: 600; font-size: 20px; color: var(--tinta); }
+.ag-item.cruce { background: var(--aviso-bg); }
+
+/* ---------- Mis servicios ---------- */
+.pestanas { display: flex; gap: 4px; background: #e6eaf0; padding: 4px; border-radius: var(--r-m); margin-bottom: 16px; max-width: 480px; }
+.pestanas button { flex: 1; min-height: 40px; border: 0; border-radius: var(--r-s); background: none; font-weight: 600; color: var(--texto-2); cursor: pointer; }
+.pestanas button[aria-selected="true"] { background: var(--sup); color: var(--tinta); box-shadow: 0 1px 3px rgba(19,33,58,.12); }
+.serv { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; width: 100%; text-align: left; background: var(--sup); border: 1px solid var(--linea);
+  border-radius: var(--r-l); padding: 16px; cursor: pointer; min-height: 44px; }
+.serv + .serv { margin-top: 10px; }
+.serv:hover { border-color: var(--accion); }
+.serv .hora { font-family: var(--fc); font-weight: 600; font-size: 28px; line-height: 1; color: var(--tinta); }
+.serv .fecha { font-size: 13px; color: var(--texto-2); margin-top: 4px; }
+.serv .cli { font-weight: 600; color: var(--tinta); font-size: 17px; }
+.serv .dir { margin-top: 2px; }
+.serv .met { font-size: 14px; color: var(--texto-2); margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.grupo-t { font-size: 14px; font-weight: 600; color: var(--texto-2); margin: 18px 0 8px; }
+.grupo-t:first-child { margin-top: 0; }
+
+/* ---------- Reporte ---------- */
+.rep { max-width: 760px; margin: 0 auto; }
+.rep-cab { background: var(--sup); border: 1px solid var(--linea); border-radius: var(--r-l); padding: 16px; margin-bottom: 14px; }
+.rep-cab .numero { font-family: var(--fc); font-weight: 600; font-size: 26px; color: var(--tinta); }
+.pasos { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 16px; }
+.pasos button { border: 0; background: none; padding: 0; cursor: pointer; text-align: left; min-width: 0; }
+.pasos .barra { display: block; height: 6px; border-radius: 3px; background: var(--linea); }
+.pasos .hecho .barra { background: var(--ok); }
+.pasos [aria-current="step"] .barra { background: var(--accion); }
+.pasos .nom { display: block; font-size: 12px; font-weight: 600; color: var(--texto-2); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pasos [aria-current="step"] .nom { color: var(--tinta); }
+.rep-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; }
+.guardado { font-size: 13px; color: var(--texto-2); min-height: 18px; }
+.llegada { text-align: center; padding: 20px 8px; }
+.llegada .reloj { font-family: var(--fc); font-weight: 600; font-size: 56px; color: var(--tinta); line-height: 1; margin: 6px 0 16px; }
+.fotos-grupo + .fotos-grupo { margin-top: 22px; }
+.fotos-acc { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 12px; }
+.fotos-acc label { cursor: pointer; }
+.fotos-acc input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.ft .quitar { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(19,33,58,.75); color: #fff; cursor: pointer; font-size: 18px; line-height: 1; }
+.ft .cargando { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(255,255,255,.6); }
+.ft .cargando .spin { width: 24px; height: 24px; border: 3px solid var(--accion); border-right-color: transparent; border-radius: 50%; animation: giro .7s linear infinite; }
+.ft.fallo { outline: 2px solid var(--error); }
+.firma-caja { border: 1px solid var(--linea-2); border-radius: var(--r-m); background: #fff; position: relative; }
+.firma-caja canvas { display: block; width: 100%; height: 180px; touch-action: none; cursor: crosshair; }
+.firma-caja .linea-firma { position: absolute; left: 20px; right: 20px; bottom: 40px; border-bottom: 1px dashed var(--linea-2); pointer-events: none; }
+.firma-caja .ph { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 13px; color: #9aa6b6; pointer-events: none; }
+.firma-guardada img { width: 100%; max-height: 180px; object-fit: contain; border: 1px solid var(--linea); border-radius: var(--r-m); background: #fff; }
+.verif { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.verif li { display: flex; gap: 10px; align-items: center; }
+.verif .ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; flex: none; }
+.verif .si .ic { background: var(--ok-bg); color: var(--ok); }
+.verif .no .ic { background: var(--error-bg); color: var(--error); }
+.verif .op-n .ic { background: #eef1f5; color: var(--texto-2); }
+.repuestos li { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--linea); }
+.repuestos { list-style: none; margin: 0 0 12px; padding: 0; }
+.repuesto-form { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto; gap: 8px; align-items: end; }
+
+/* ---------- Administración ---------- */
+.subnav { display: flex; gap: 4px; border-bottom: 1px solid var(--linea); margin-bottom: 18px; overflow-x: auto; }
+.subnav a, .subnav button { padding: 10px 14px; text-decoration: none; color: var(--texto-2); font-weight: 600; border: 0; background: none; border-bottom: 3px solid transparent; margin-bottom: -1px; cursor: pointer; white-space: nowrap; }
+.subnav [aria-current="page"], .subnav [aria-selected="true"] { color: var(--tinta); border-bottom-color: var(--accion); }
+.cat-fila { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--linea); }
+.cat-fila .ord { display: flex; gap: 2px; }
+.cat-fila .ord button { width: 30px; height: 30px; border: 1px solid var(--linea); background: var(--sup); border-radius: var(--r-s); cursor: pointer; }
+.cat-fila input[type=text] { min-height: 38px; }
+.cat-fila.inactivo input[type=text] { color: var(--texto-2); text-decoration: line-through; }
+
+/* ---------- Diálogos y avisos ---------- */
+dialog { border: 0; border-radius: var(--r-l); padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); box-shadow: var(--sombra-alta); color: var(--texto); }
+dialog::backdrop { background: rgba(19,33,58,.45); }
+dialog .d-cab { padding: 18px 20px 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+dialog .d-cuerpo { padding: 16px 20px; overflow-y: auto; max-height: calc(100vh - 180px); }
+dialog .d-pie { padding: 14px 20px 18px; display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--linea); }
+dialog .cerrar-x { width: 36px; height: 36px; border: 0; background: none; border-radius: 50%; cursor: pointer; font-size: 22px; color: var(--texto-2); }
+dialog .cerrar-x:hover { background: #eef1f5; }
+.avisos { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: 24px; display: flex; flex-direction: column; gap: 8px; width: min(440px, calc(100vw - 32px)); pointer-events: none; }
+.toast { pointer-events: auto; background: var(--tinta); color: #fff; padding: 12px 16px; border-radius: var(--r-m); box-shadow: var(--sombra-alta); display: flex; gap: 10px; align-items: flex-start; animation: entra .18s ease-out; }
+.toast.error { background: #7a1a12; }
+.toast.ok::before { content: "✓"; color: #7ee2a8; font-weight: 700; }
+@keyframes entra { from { transform: translateY(8px); opacity: 0; } }
+@media (max-width: 899px) { .avisos { bottom: calc(var(--nav-h) + 16px + env(safe-area-inset-bottom)); } }
+.cargando-vista { padding: 60px 0; text-align: center; color: var(--texto-2); }
+.esqueleto { height: 64px; border-radius: var(--r-m); background: linear-gradient(90deg, #e9edf2, #f3f5f8, #e9edf2); background-size: 200% 100%; animation: brillo 1.2s infinite; }
+.esqueleto + .esqueleto { margin-top: 10px; }
+@keyframes brillo { to { background-position: -200% 0; } }
+</style>
+</head>
+<body>
+<div id="raiz"></div>
+<div class="avisos" id="avisos" role="status" aria-live="polite"></div>
+
+<script>
+/* =====================================================================
+   RP-TECH · página de prueba del backend (Supabase local)
+   Un solo archivo. Usa solo la clave anon: los permisos los decide la base.
+   ===================================================================== */
+
+// ---------------- Utilidades ----------------
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const vacio = (v) => v === null || v === undefined || String(v).trim() === '';
+const guion = (v) => (vacio(v) ? '—' : esc(v));
+const normalizar = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+const TZ = 'America/Lima';
+const hoyLima = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
+const sumarDias = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const fFecha = (iso, op = { day: 'numeric', month: 'short', year: 'numeric' }) => iso ? new Intl.DateTimeFormat('es-PE', { ...op, timeZone: 'UTC' }).format(new Date(iso + 'T12:00:00Z')) : '—';
+const fDia = (iso) => fFecha(iso, { weekday: 'long', day: 'numeric', month: 'long' });
+const fFechaHora = (ts) => ts ? new Intl.DateTimeFormat('es-PE', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ts)) : '—';
+const fHoraTs = (ts) => ts ? new Intl.DateTimeFormat('es-PE', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ts)) : '—';
+const fHora = (t) => (t ? String(t).slice(0, 5) : '—');
+const minutos = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+const ESTADOS = {
+  por_programar: 'Por programar', programado: 'Programado', en_atencion: 'En atención',
+  en_espera: 'En espera', atendido: 'Atendido', cerrado: 'Cerrado',
+};
+const badge = (e) => `<span class="estado" data-estado="${esc(e)}">${esc(ESTADOS[e] || e)}</span>`;
+const ROLES = { superadmin: 'Superadmin', gerente: 'Gerente', coordinador: 'Coordinador', tecnico: 'Técnico', consulta: 'Consulta', ventas: 'Ventas' };
+
+function mesesDesde(iso) {
+  if (!iso) return null;
+  const [a, m, d] = iso.split('-').map(Number);
+  const [ha, hm, hd] = hoyLima().split('-').map(Number);
+  return (ha - a) * 12 + (hm - m) - (hd < d ? 1 : 0);
+}
+function textoMeses(n) {
+  if (n === null) return 'sin fecha de instalación';
+  if (n < 1) return 'instalado hace menos de un mes';
+  if (n < 24) return `instalado hace ${n} ${n === 1 ? 'mes' : 'meses'}`;
+  return `instalado hace ${Math.floor(n / 12)} años`;
+}
+
+// Traduce errores de la base a mensajes que se entienden.
+function errMsg(e) {
+  if (!e) return 'Ocurrió un error';
+  const m = e.message || String(e);
+  if (e.code === '42501' || /row-level security|permission denied/i.test(m)) {
+    return /^[A-ZÁÉÍÓÚ]/.test(m) && !/row-level|permission/i.test(m) ? m : 'No tienes permiso para hacer esto con tu rol actual.';
+  }
+  if (e.code === '23505') {
+    if (/ruc/i.test(m)) return 'Ya existe un cliente con ese RUC en tu empresa.';
+    if (/numero_serie/i.test(m)) return 'Ya existe un equipo con ese número de serie en tu empresa.';
+    if (/sedes_una_principal/i.test(m)) return 'El cliente ya tiene una sede principal.';
+    if (/nombre/i.test(m)) return 'Ya existe un valor con ese nombre.';
+    return 'Ese registro ya existe.';
+  }
+  if (e.code === '23514') {
+    if (/ruc/i.test(m)) return 'El RUC debe tener 11 dígitos.';
+    if (/telefono/i.test(m)) return 'El teléfono debe tener al menos 6 caracteres.';
+    if (/motivo_cambio_modo/i.test(m)) return 'Escribe el motivo del cambio de modo de servicio.';
+    if (/cabezal_cantidad/i.test(m)) return 'La cantidad de cabezales debe ser 1, 2, 3, 4, 6 u 8.';
+    if (/usuario_roles_fechas/i.test(m)) return 'La fecha de fin no puede ser anterior a la de inicio.';
+    return 'Hay un dato que no cumple las reglas: revisa el formulario.';
+  }
+  if (/Failed to fetch|NetworkError/i.test(m)) return 'No hay conexión con Supabase. ¿Está corriendo `npx supabase start`?';
+  if (/Invalid login credentials/i.test(m)) return 'Correo o contraseña incorrectos.';
+  return m;
+}
+
+// ---------------- Avisos, diálogos y botones ----------------
+function toast(texto, tipo = 'ok', ms = 3800) {
+  const t = document.createElement('div');
+  t.className = 'toast ' + tipo;
+  t.innerHTML = `<span>${esc(texto)}</span>`;
+  $('#avisos').appendChild(t);
+  setTimeout(() => t.remove(), tipo === 'error' ? 7000 : ms);
+}
+
+async function ocupado(btn, texto, fn) {
+  const antes = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spin" aria-hidden="true"></span>${esc(texto)}`;
+  try { return await fn(); } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = antes; } }
+}
+
+// Diálogo genérico. Devuelve el <dialog> ya abierto.
+function dialogo({ titulo, cuerpo, pie = '', ancho }) {
+  const d = document.createElement('dialog');
+  if (ancho) d.style.width = `min(${ancho}px, calc(100vw - 24px))`;
+  d.innerHTML = `<form method="dialog" class="d-form" novalidate>
+      <div class="d-cab"><h2>${esc(titulo)}</h2><button type="button" class="cerrar-x" aria-label="Cerrar" data-cerrar>×</button></div>
+      <div class="d-cuerpo">${cuerpo}</div>
+      ${pie ? `<div class="d-pie">${pie}</div>` : ''}
+    </form>`;
+  document.body.appendChild(d);
+  d.addEventListener('close', () => d.remove());
+  d.addEventListener('click', (e) => { if (e.target.closest('[data-cerrar]')) d.close(); });
+  d.showModal();
+  return d;
+}
+
+function confirmar(titulo, texto, { ok = 'Confirmar', peligro = false } = {}) {
+  return new Promise((res) => {
+    const d = dialogo({
+      titulo, cuerpo: `<p>${texto}</p>`,
+      pie: `<button type="button" class="btn" data-cerrar>Cancelar</button>
+            <button type="button" class="btn ${peligro ? 'peligro lleno' : 'prim'}" data-ok>${esc(ok)}</button>`,
+    });
+    let r = false;
+    d.querySelector('[data-ok]').onclick = () => { r = true; d.close(); };
+    d.addEventListener('close', () => res(r));
+  });
+}
+
+// Marca errores debajo de los campos. errores = { nombreCampo: 'mensaje' }
+function pintarErrores(cont, errores) {
+  $$('.campo', cont).forEach((c) => { c.classList.remove('con-error'); c.querySelector('.err')?.remove(); });
+  let primero = null;
+  for (const [k, msg] of Object.entries(errores)) {
+    const c = cont.querySelector(`[data-campo="${k}"]`);
+    if (!c) continue;
+    c.classList.add('con-error');
+    c.insertAdjacentHTML('beforeend', `<span class="err">${esc(msg)}</span>`);
+    primero = primero || c;
+  }
+  if (primero) { primero.scrollIntoView({ block: 'center', behavior: 'smooth' }); primero.querySelector('input,textarea,select,button')?.focus({ preventScroll: true }); }
+  return !primero;
+}
+
+// ---------------- Buscador con lista (combobox) ----------------
+// opciones: { placeholder, buscar(q) -> Promise<items>, principal(it), secundario(it), alElegir(it), crear: { texto, accion(q) }, etiqueta }
+let comboN = 0;
+function combobox(cont, op) {
+  const id = 'cb' + (++comboN);
+  cont.innerHTML = `<div class="combo">
+      <svg class="lupa" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input type="search" id="${id}" role="combobox" aria-expanded="false" aria-controls="${id}-l" aria-autocomplete="list" autocomplete="off"
+        placeholder="${esc(op.placeholder || 'Escribe para buscar')}" ${op.etiqueta ? `aria-label="${esc(op.etiqueta)}"` : ''}>
+      <ul class="combo-lista oculto" id="${id}-l" role="listbox"></ul>
+    </div>`;
+  const input = $('input', cont), lista = $('ul', cont);
+  let items = [], activo = -1, ultimaQ = null;
+  const cerrar = () => { lista.classList.add('oculto'); input.setAttribute('aria-expanded', 'false'); activo = -1; };
+  const pintar = (q) => {
+    let h = items.map((it, i) => `<li role="option" id="${id}-o${i}" data-i="${i}" aria-selected="${i === activo}">
+        <div>${op.principal(it)}</div>${op.secundario ? `<div class="l2">${op.secundario(it)}</div>` : ''}</li>`).join('');
+    if (!items.length) h = `<li class="vacio">${q ? 'Sin coincidencias para “' + esc(q) + '”' : 'No hay opciones'}</li>`;
+    if (op.crear) h += `<li class="crear" data-crear role="option">${esc(op.crear.texto)}${q ? ' “' + esc(q) + '”' : ''}</li>`;
+    lista.innerHTML = h;
+    lista.classList.remove('oculto');
+    input.setAttribute('aria-expanded', 'true');
+  };
+  const buscar = async () => {
+    const q = input.value.trim();
+    if (q.length < (op.minimo || 0)) { cerrar(); return; }
+    ultimaQ = q;
+    const r = await op.buscar(q);
+    if (ultimaQ !== q) return;
+    items = r || []; activo = items.length ? 0 : -1;
+    pintar(q);
+  };
+  const lento = debounce(buscar, op.espera ?? 220);
+  input.addEventListener('input', lento);
+  input.addEventListener('focus', () => { if ((op.minimo || 0) === 0) buscar(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (lista.classList.contains('oculto')) buscar(); else { activo = Math.min(activo + 1, items.length - 1); pintar(input.value.trim()); } }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); activo = Math.max(activo - 1, 0); pintar(input.value.trim()); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (activo >= 0 && items[activo]) elegir(items[activo]); }
+    else if (e.key === 'Escape') cerrar();
+  });
+  input.addEventListener('blur', () => setTimeout(cerrar, 160));
+  lista.addEventListener('mousedown', (e) => e.preventDefault());
+  lista.addEventListener('click', (e) => {
+    const li = e.target.closest('li');
+    if (!li) return;
+    if (li.hasAttribute('data-crear')) { cerrar(); op.crear.accion(input.value.trim()); return; }
+    if (li.dataset.i !== undefined) elegir(items[+li.dataset.i]);
+  });
+  function elegir(it) { cerrar(); input.value = ''; op.alElegir(it); }
+  return { foco: () => input.focus() };
+}
+
+// Grupo de opciones como botones
+function opciones(items, elegido, { sugerido } = {}) {
+  return items.map((it) => `<button type="button" class="op" data-id="${esc(it.id)}" aria-pressed="${it.id === elegido}">${esc(it.nombre)}${
+    sugerido && it.id === sugerido ? '<span class="sug">Sugerido</span>' : ''}</button>`).join('');
+}
+
+// ---------------- Iconos ----------------
+const IC = {
+  casos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+  nuevo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
+  agenda: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  servicios: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>',
+  admin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  camara: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  galeria: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg>',
+};
+
+// ---------------- Estado global ----------------
+let sb = null;
+let yo = null;          // { id, email, nombre, roles, empresa_id, empresa }
+let CAT = null;         // catálogos de la empresa
+let casosCache = [];
+let filtros = { estado: '', q: '', tecnico: '', desde: '', hasta: '' };
+const tiene = (...r) => !!yo && r.some((x) => yo.roles.includes(x));
+const esOficina = () => tiene('superadmin', 'gerente', 'coordinador', 'consulta');
+const puedeCoordinar = () => tiene('superadmin', 'coordinador');
+const puedeClientes = () => tiene('superadmin', 'gerente', 'coordinador');
+const esGerente = () => tiene('superadmin', 'gerente');
+
+const USUARIOS = [
+  ['coordinador@rptech.test', 'Carla', 'Coordinadora'],
+  ['tecnico1@rptech.test', 'Tomás', 'Técnico'],
+  ['tecnico2@rptech.test', 'Teresa', 'Técnica'],
+  ['gerente@rptech.test', 'Gustavo', 'Gerente'],
+  ['consulta@rptech.test', 'Cecilia', 'Consulta (solo lectura)'],
+  ['superadmin@rptech.test', 'Sara', 'Superadmin'],
+  ['coordinador@otra.test', 'Olga', 'Coordinadora · Otra Empresa'],
+  ['coordinador.anterior@rptech.test', 'Carlos', 'Coordinador vencido', true],
+  ['ventas@rptech.test', 'Víctor', 'Ventas (rol inactivo)', true],
+];
+const CLAVE_PRUEBA = 'Rptech2026!';
+
+// ---------------- Conexión y sesión ----------------
+function leerConfig() { try { return JSON.parse(localStorage.getItem('rp-cfg') || 'null'); } catch { return null; } }
+function guardarConfig(c) { try { localStorage.setItem('rp-cfg', JSON.stringify(c)); } catch {} }
+
+function pantallaEntrada(contenido) {
+  $('#raiz').innerHTML = `<div class="entrada">
+    <section class="entrada-marca">
+      <div>
+        <span class="logo"><span class="reg"><i></i><i></i><i></i><i></i></span>RP-TECH</span>
+        <h1>Órdenes de servicio técnico</h1>
+        <p>Página de prueba del backend: todo lo que ves aquí lo decide la base de datos con sus permisos por rol.</p>
+      </div>
+      <p class="pie peq">Supabase local · solo clave anon · datos de prueba</p>
+    </section>
+    <section class="entrada-form"><div>${contenido}</div></section>
+  </div>`;
+}
+
+function vistaConexion(msg = '') {
+  const c = leerConfig() || { url: 'http://127.0.0.1:54321', key: '' };
+  pantallaEntrada(`
+    <h2 style="font-size:24px">Conectar con Supabase</h2>
+    <p class="mute" style="margin:6px 0 20px">Copia la <b>anon key</b> que muestra <code>npx supabase status</code>. Se guarda solo en este navegador.</p>
+    ${msg ? `<div class="aviso error" style="margin-bottom:14px">${esc(msg)}</div>` : ''}
+    <form id="f-con" class="pila" novalidate>
+      <div class="campo" data-campo="url"><label for="c-url">URL de la API</label><input id="c-url" type="text" value="${esc(c.url)}"></div>
+      <div class="campo" data-campo="key"><label for="c-key">Anon key</label><textarea id="c-key" style="min-height:90px;font-size:13px">${esc(c.key)}</textarea></div>
+      <button class="btn prim grande btn-ancho">Conectar</button>
+    </form>`);
+  $('#f-con').onsubmit = (e) => {
+    e.preventDefault();
+    const cfg = { url: $('#c-url').value.trim(), key: $('#c-key').value.trim() };
+    const er = {};
+    if (!cfg.url) er.url = 'Escribe la URL.';
+    if (!cfg.key) er.key = 'Pega la anon key.';
+    if (!pintarErrores($('#f-con'), er)) return;
+    guardarConfig(cfg);
+    sb = supabase.createClient(cfg.url, cfg.key);
+    vistaLogin();
+  };
+}
+
+function vistaLogin(msg = '') {
+  pantallaEntrada(`
+    <h2 style="font-size:24px">Ingresar</h2>
+    <p class="mute" style="margin:6px 0 20px">Elige un usuario de prueba o escribe tus datos.</p>
+    ${msg ? `<div class="aviso error" style="margin-bottom:14px">${esc(msg)}</div>` : ''}
+    <form id="f-log" class="pila" novalidate>
+      <div class="campo" data-campo="email"><label for="l-email">Correo</label><input id="l-email" type="email" autocomplete="username"></div>
+      <div class="campo" data-campo="clave"><label for="l-clave">Contraseña</label><input id="l-clave" type="password" autocomplete="current-password" value="${CLAVE_PRUEBA}"></div>
+      <button class="btn prim grande btn-ancho" id="l-btn">Ingresar</button>
+    </form>
+    <div class="separador">o entra directo como</div>
+    <div class="usuarios">${USUARIOS.map(([e, n, r, sin]) => `<button type="button" class="usr ${sin ? 'sin' : ''}" data-email="${e}"><b>${esc(n)}</b><span>${esc(r)}</span></button>`).join('')}</div>
+    <p style="margin-top:22px"><button type="button" class="btn fantasma" id="l-cfg">Cambiar conexión</button></p>`);
+  const entrar = async (email, clave, btn) => {
+    await ocupado(btn, 'Ingresando…', async () => {
+      const { error } = await sb.auth.signInWithPassword({ email, password: clave });
+      if (error) { pintarErrores($('#f-log'), { clave: errMsg(error) }); return; }
+      await iniciarSesion();
+    });
+  };
+  $('#f-log').onsubmit = (e) => {
+    e.preventDefault();
+    const email = $('#l-email').value.trim(), clave = $('#l-clave').value;
+    const er = {};
+    if (!email) er.email = 'Escribe tu correo.';
+    if (!clave) er.clave = 'Escribe tu contraseña.';
+    if (!pintarErrores($('#f-log'), er)) return;
+    entrar(email, clave, $('#l-btn'));
+  };
+  $$('.usr').forEach((b) => b.onclick = () => entrar(b.dataset.email, CLAVE_PRUEBA, b));
+  $('#l-cfg').onclick = () => vistaConexion();
+}
+
+async function iniciarSesion() {
+  const { data: { user }, error } = await sb.auth.getUser();
+  if (error || !user) {
+    await sb.auth.signOut({ scope: 'local' });
+    return vistaLogin(error && /fetch/i.test(error.message) ? errMsg(error) : (error ? 'Tu sesión anterior ya no es válida (¿hiciste db reset?). Vuelve a ingresar.' : ''));
+  }
+  const hoy = hoyLima();
+  const [{ data: perfil }, { data: asign }] = await Promise.all([
+    sb.from('perfiles').select('nombre_completo, empresa_id, empresas(nombre)').eq('id', user.id).maybeSingle(),
+    sb.from('usuario_roles').select('desde, hasta, roles(codigo, activo)').eq('perfil_id', user.id),
+  ]);
+  const roles = [...new Set((asign || []).filter((a) => a.roles?.activo && a.desde <= hoy && (!a.hasta || a.hasta >= hoy)).map((a) => a.roles.codigo))];
+  yo = { id: user.id, email: user.email, nombre: perfil?.nombre_completo || user.email, roles, empresa_id: perfil?.empresa_id, empresa: perfil?.empresas?.nombre || '' };
+  if (!roles.length) return vistaSinAcceso();
+  await cargarCatalogos();
+  pintarApp();
+  if (!location.hash || location.hash === '#/' || location.hash === '#') location.hash = inicio();
+  else enrutar();
+}
+
+function vistaSinAcceso() {
+  pantallaEntrada(`
+    <h2 style="font-size:24px">Sin acceso</h2>
+    <div class="aviso" style="margin:16px 0">${esc(yo.email)} no tiene un rol vigente hoy. La base no le muestra ningún dato. Pide al gerente que revise tus accesos.</div>
+    <button class="btn prim" id="sa-salir">Volver al ingreso</button>`);
+  $('#sa-salir').onclick = salir;
+}
+
+async function salir() {
+  await sb.auth.signOut();
+  yo = null; CAT = null; casosCache = [];
+  history.replaceState(null, '', location.pathname);
+  vistaLogin();
+}
+
+async function cargarCatalogos() {
+  const tablas = ['canales', 'tipos_servicio', 'modalidades', 'modos_servicio', 'motivos_espera', 'lineas_maquina', 'modelos_cabezal'];
+  const r = await Promise.all(tablas.map((t) => sb.from(t).select('id, nombre, orden, activo, empresa_id').eq('empresa_id', yo.empresa_id).order('orden')));
+  CAT = {};
+  tablas.forEach((t, i) => { CAT[t] = r[i].data || []; });
+  CAT.activos = (t) => CAT[t].filter((x) => x.activo);
+  CAT.nombre = (t, id) => CAT[t].find((x) => x.id === id)?.nombre || '';
+}
+
+// ---------------- Estructura y navegación ----------------
+function menu() {
+  const m = [];
+  if (esOficina()) m.push(['#/casos', 'Casos', IC.casos]);
+  if (puedeCoordinar()) m.push(['#/nuevo', 'Nuevo caso', IC.nuevo]);
+  if (esOficina()) m.push(['#/agenda', 'Agenda', IC.agenda]);
+  if (tiene('tecnico')) m.push(['#/servicios', 'Mis servicios', IC.servicios]);
+  if (puedeClientes()) m.push(['#/admin/clientes', 'Administración', IC.admin]);
+  return m;
+}
+const inicio = () => (esOficina() ? '#/casos' : tiene('tecnico') ? '#/servicios' : '#/admin/clientes');
+
+function pintarApp() {
+  const m = menu();
+  const enlaces = (cls) => m.map(([h, t, ic]) => `<a href="${h}" data-ruta="${h}">${ic}<span>${t}</span></a>`).join('');
+  $('#raiz').innerHTML = `<div class="app">
+    <aside class="lateral">
+      <span class="logo"><span class="reg"><i></i><i></i><i></i><i></i></span>RP-TECH</span>
+      <div class="empresa">${esc(yo.empresa)}</div>
+      <nav class="nav" aria-label="Principal">${enlaces()}</nav>
+      <div class="yo"><b>${esc(yo.nombre)}</b><div class="roles">${yo.roles.map((r) => ROLES[r] || r).join(', ')}</div>
+        <button type="button" data-salir>Cerrar sesión</button></div>
+    </aside>
+    <header class="superior">
+      <div style="min-width:0"><span class="logo"><span class="reg"><i></i><i></i><i></i><i></i></span>RP-TECH</span>
+        <div class="emp">${esc(yo.nombre)} · ${esc(yo.empresa)}</div></div>
+      <button type="button" data-salir>Salir</button>
+    </header>
+    <main class="principal"><div class="contenido" id="vista"></div></main>
+    <nav class="inferior" aria-label="Principal">${enlaces()}</nav>
+  </div>`;
+  $$('[data-salir]').forEach((b) => b.onclick = salir);
+}
+
+function marcarMenu() {
+  const h = location.hash;
+  $$('[data-ruta]').forEach((a) => {
+    const r = a.dataset.ruta;
+    const act = h === r || h.startsWith(r + '/') || (r === '#/admin/clientes' && h.startsWith('#/admin')) || (r === '#/servicios' && h.startsWith('#/reporte'));
+    if (act) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+}
+
+const RUTAS = [
+  [/^#\/casos(?:\/([\w-]+))?$/, (id) => vistaCasos(id), esOficina],
+  [/^#\/nuevo$/, () => vistaNuevo(), puedeCoordinar],
+  [/^#\/agenda$/, () => vistaAgenda(), esOficina],
+  [/^#\/servicios$/, () => vistaServicios(), () => tiene('tecnico')],
+  [/^#\/reporte\/([\w-]+)$/, (id) => vistaReporte(id), () => tiene('tecnico', 'superadmin', 'gerente', 'coordinador', 'consulta')],
+  [/^#\/admin\/clientes$/, () => vistaAdminClientes(), puedeClientes],
+  [/^#\/admin\/clientes\/([\w-]+)$/, (id) => vistaFichaCliente(id), puedeClientes],
+  [/^#\/admin\/catalogos$/, () => vistaCatalogos(), esGerente],
+  [/^#\/admin\/usuarios$/, () => vistaUsuarios(), esGerente],
+];
+let vistaActual = '';
+function enrutar() {
+  if (!yo || !$('#vista')) return;
+  const h = location.hash;
+  for (const [re, fn, permitido] of RUTAS) {
+    const m = h.match(re);
+    if (!m) continue;
+    if (!permitido()) { location.hash = inicio(); return; }
+    marcarMenu();
+    // Cerrar el panel si salimos de casos
+    if (!h.startsWith('#/casos')) cerrarPanel(true);
+    fn(m[1]);
+    return;
+  }
+  location.hash = inicio();
+}
+window.addEventListener('hashchange', enrutar);
+// Esc cierra el panel de detalle (si no hay un diálogo abierto encima)
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#panel') && !$('dialog[open]')) location.hash = '#/casos';
+});
+// Un clic en el enlace de la página actual también la vuelve a abrir (por ejemplo, "Nuevo caso" después de guardar).
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="#/"]');
+  if (a && a.getAttribute('href') === location.hash) { e.preventDefault(); enrutar(); }
+});
+const pintarVista = (html, clave) => { vistaActual = clave; $('#vista').innerHTML = html; window.scrollTo(0, 0); };
+const cargandoVista = (n = 4) => `<div aria-busy="true">${'<div class="esqueleto"></div>'.repeat(n)}</div>`;
+
+// =====================================================================
+// CASOS
+// =====================================================================
+async function vistaCasos(id) {
+  if (vistaActual !== 'casos' || !$('#lista-casos')) {
+    pintarVista(`
+      <div class="cabecera">
+        <div><h1>Casos</h1><p class="sub" id="c-sub">Cargando…</p></div>
+        ${puedeCoordinar() ? '<a class="btn prim" href="#/nuevo">' + IC.nuevo.replace('<svg', '<svg width="18" height="18"') + 'Nuevo caso</a>' : ''}
+      </div>
+      <div class="filtros-estado" id="f-estados" role="group" aria-label="Filtrar por estado"></div>
+      <div class="barra-filtros">
+        <div class="campo bf-q"><label for="f-q">Buscar</label><input id="f-q" type="search" placeholder="N° de caso, cliente, RUC o serie" value="${esc(filtros.q)}"></div>
+        <div class="campo"><label for="f-tec">Técnico</label><select id="f-tec"><option value="">Todos</option></select></div>
+        <div class="campo"><label for="f-desde">Desde</label><input id="f-desde" type="date" value="${esc(filtros.desde)}"></div>
+        <div class="campo"><label for="f-hasta">Hasta</label><input id="f-hasta" type="date" value="${esc(filtros.hasta)}"></div>
+        <button type="button" class="btn fantasma" id="f-limpiar">Limpiar</button>
+      </div>
+      <div id="lista-casos">${cargandoVista()}</div>`, 'casos');
+    $('#f-q').addEventListener('input', debounce(() => { filtros.q = $('#f-q').value; pintarListaCasos(); }, 200));
+    $('#f-tec').onchange = () => { filtros.tecnico = $('#f-tec').value; pintarListaCasos(); };
+    $('#f-desde').onchange = () => { filtros.desde = $('#f-desde').value; pintarListaCasos(); };
+    $('#f-hasta').onchange = () => { filtros.hasta = $('#f-hasta').value; pintarListaCasos(); };
+    $('#f-limpiar').onclick = () => { filtros = { estado: '', q: '', tecnico: '', desde: '', hasta: '' }; $('#f-q').value = ''; $('#f-tec').value = ''; $('#f-desde').value = ''; $('#f-hasta').value = ''; pintarListaCasos(); };
+    $('#f-estados').onclick = (e) => { const b = e.target.closest('[data-e]'); if (!b) return; filtros.estado = filtros.estado === b.dataset.e ? '' : b.dataset.e; pintarListaCasos(); };
+    $('#lista-casos').onclick = (e) => { const f = e.target.closest('[data-caso]'); if (f) location.hash = '#/casos/' + f.dataset.caso; };
+    await cargarCasos();
+    const { data: tecs } = await sb.from('tecnicos').select('id, nombre_completo').order('nombre_completo');
+    $('#f-tec').insertAdjacentHTML('beforeend', (tecs || []).map((t) => `<option value="${t.id}">${esc(t.nombre_completo)}</option>`).join(''));
+    $('#f-tec').value = filtros.tecnico;
+  }
+  if (id) abrirPanel(id); else cerrarPanel();
+}
+
+async function cargarCasos() {
+  const { data, error } = await sb.from('casos_lista').select('*').order('creado_en', { ascending: false }).limit(500);
+  if (error) { $('#lista-casos').innerHTML = `<div class="aviso error">${esc(errMsg(error))}</div>`; return; }
+  casosCache = data || [];
+  pintarListaCasos();
+}
+
+function filtrarCasos() {
+  const q = normalizar(filtros.q);
+  return casosCache.filter((c) => {
+    if (filtros.estado && c.estado !== filtros.estado) return false;
+    if (filtros.tecnico && c.tecnico_id !== filtros.tecnico) return false;
+    const f = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(c.creado_en));
+    if (filtros.desde && f < filtros.desde) return false;
+    if (filtros.hasta && f > filtros.hasta) return false;
+    if (q && ![c.numero, c.cliente, c.ruc, c.numero_serie].some((x) => normalizar(x).includes(q))) return false;
+    return true;
+  });
+}
+
+function pintarListaCasos() {
+  if (!$('#lista-casos')) return;
+  const cuenta = {};
+  casosCache.forEach((c) => { cuenta[c.estado] = (cuenta[c.estado] || 0) + 1; });
+  $('#f-estados').innerHTML = `<button type="button" class="fe" data-e="" aria-pressed="${!filtros.estado}">Todos <span class="c">${casosCache.length}</span></button>` +
+    Object.keys(ESTADOS).map((e) => `<button type="button" class="fe" data-e="${e}" data-estado="${e}" aria-pressed="${filtros.estado === e}"><span class="pt"></span>${ESTADOS[e]} <span class="c">${cuenta[e] || 0}</span></button>`).join('');
+  const lst = filtrarCasos();
+  const hayFiltro = filtros.estado || filtros.q || filtros.tecnico || filtros.desde || filtros.hasta;
+  $('#f-limpiar').classList.toggle('oculto', !hayFiltro);
+  $('#c-sub').textContent = hayFiltro ? `${lst.length} de ${casosCache.length} casos` : `${casosCache.length} casos de ${yo.empresa}`;
+  if (!casosCache.length) {
+    $('#lista-casos').innerHTML = `<div class="bloque vacio"><b>Todavía no hay casos</b>Cuando registres el primer pedido de servicio aparecerá aquí.
+      ${puedeCoordinar() ? '<br><a class="btn prim" href="#/nuevo">Registrar el primer caso</a>' : ''}</div>`;
+    return;
+  }
+  if (!lst.length) {
+    $('#lista-casos').innerHTML = `<div class="bloque vacio"><b>No hay casos con estos filtros</b>Prueba con otro texto o quita algún filtro.</div>`;
+    return;
+  }
+  const visita = (c) => c.tecnico ? `${esc(c.tecnico)}<div class="mute peq">${fFecha(c.fecha_programada, { day: 'numeric', month: 'short' })} · ${fHora(c.hora_programada)}</div>` : '<span class="mute">Sin asignar</span>';
+  $('#lista-casos').innerHTML = `
+    <div class="tabla-env lista-casos"><table class="tabla">
+      <thead><tr><th>N° de caso</th><th>Registro</th><th>Cliente</th><th>Equipo</th><th>Servicio</th><th>Técnico</th><th>Estado</th></tr></thead>
+      <tbody>${lst.map((c) => `<tr class="clic" data-caso="${c.id}" data-estado="${c.estado}" tabindex="0">
+        <td class="n reg-barra">${esc(c.numero)}</td>
+        <td>${fFechaHora(c.creado_en).split(' ')[0]}<div class="mute peq">${fHoraTs(c.creado_en)} · ${esc(c.canal)}</div></td>
+        <td><b style="font-weight:600">${esc(c.cliente)}</b><div class="mute peq">${esc(c.sede)} · ${esc(c.distrito)}</div></td>
+        <td>${esc(c.numero_serie)}<div class="mute peq">${esc(c.equipo_modelo)}</div></td>
+        <td>${esc(c.tipo_servicio)}<div class="mute peq">${esc(c.modo_servicio)}</div></td>
+        <td>${visita(c)}</td>
+        <td>${badge(c.estado)}${c.motivo_espera ? `<div class="mute peq" style="margin-top:4px">${esc(c.motivo_espera)}</div>` : ''}</td>
+      </tr>`).join('')}</tbody></table></div>
+    <div class="tarjetas">${lst.map((c) => `<button type="button" class="tc" data-caso="${c.id}" data-estado="${c.estado}">
+        <div class="top"><span class="n">${esc(c.numero)}</span>${badge(c.estado)}</div>
+        <div class="cli">${esc(c.cliente)}</div>
+        <div class="met">${esc(c.tipo_servicio)} · ${esc(c.modo_servicio)} · Serie ${esc(c.numero_serie)}</div>
+        <div class="met">${c.tecnico ? `${esc(c.tecnico)} · ${fFecha(c.fecha_programada, { day: 'numeric', month: 'short' })} ${fHora(c.hora_programada)}` : 'Sin técnico asignado'}</div>
+      </button>`).join('')}</div>`;
+  $$('#lista-casos tr.clic').forEach((tr) => tr.onkeydown = (e) => { if (e.key === 'Enter') location.hash = '#/casos/' + tr.dataset.caso; });
+}
+
+// ---------------- Panel de detalle ----------------
+function cerrarPanel(inmediato) {
+  const p = $('#panel'), v = $('#velo');
+  if (!p) return;
+  p.classList.remove('abierto'); v.classList.remove('abierto');
+  document.body.style.overflow = '';
+  const quitar = () => { p.remove(); v.remove(); };
+  if (inmediato) quitar(); else setTimeout(quitar, 220);
+}
+
+async function abrirPanel(id) {
+  let p = $('#panel');
+  if (!p) {
+    document.body.insertAdjacentHTML('beforeend', `<div class="velo" id="velo"></div><aside class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Detalle del caso"></aside>`);
+    p = $('#panel');
+    $('#velo').onclick = () => { location.hash = '#/casos'; };
+    requestAnimationFrame(() => { p.classList.add('abierto'); $('#velo').classList.add('abierto'); });
+    document.body.style.overflow = 'hidden';
+  }
+  p.innerHTML = `<div class="panel-cab"><div class="esqueleto" style="height:40px"></div></div><div class="panel-cuerpo">${cargandoVista(5)}</div>`;
+  await pintarDetalle(id);
+}
+
+async function datosCaso(id) {
+  const [c, vis, ev] = await Promise.all([
+    sb.from('casos').select(`*, canales(nombre), clientes(razon_social, ruc, telefono, soporte_vigente, soporte_verificado_en),
+      sedes(nombre, direccion, distrito, referencia), contactos(nombre, cargo, telefono, email),
+      equipos(numero_serie, modelo, cabezal_cantidad, fecha_instalacion, lineas_maquina(nombre), modelos_cabezal(nombre)),
+      tipos_servicio(nombre), modalidades(nombre), modo:modos_servicio!casos_modo_servicio_id_fkey(nombre),
+      sugerido:modos_servicio!casos_modo_sugerido_id_fkey(nombre), motivos_espera(nombre)`).eq('id', id).maybeSingle(),
+    sb.from('reportes').select(`*, tecnico:perfiles!reportes_tecnico_id_fkey(nombre_completo), reporte_repuestos(*), reporte_fotos(*),
+      reporte_notas(*, autor:perfiles!reporte_notas_autor_id_fkey(nombre_completo))`).eq('caso_id', id).order('numero_visita'),
+    sb.from('casos_eventos').select('*, quien:perfiles!casos_eventos_por_fkey(nombre_completo)').eq('caso_id', id).order('en'),
+  ]);
+  return { caso: c.data, error: c.error || vis.error, visitas: vis.data || [], eventos: ev.data || [] };
+}
+
+async function pintarDetalle(id) {
+  const p = $('#panel');
+  const { caso: c, visitas, eventos, error } = await datosCaso(id);
+  if (!$('#panel')) return;
+  if (error || !c) {
+    p.innerHTML = `<div class="panel-cab"><div class="fila-1"><h2>Caso no encontrado</h2><button class="btn fantasma" data-cerrar-panel>Cerrar</button></div></div>
+      <div class="panel-cuerpo"><div class="aviso">${error ? esc(errMsg(error)) : 'No existe o es de otra empresa.'}</div></div>`;
+    $('[data-cerrar-panel]', p).onclick = () => { location.hash = '#/casos'; };
+    return;
+  }
+  const abierta = visitas.find((v) => !v.cerrado_en);
+  const acc = [];
+  if (puedeCoordinar() && c.estado !== 'cerrado') {
+    if (!abierta && ['por_programar', 'en_espera', 'en_atencion'].includes(c.estado)) acc.push(`<button class="btn prim" data-acc="programar">Programar visita ${visitas.length ? visitas.length + 1 : ''}</button>`);
+    if (!abierta && ['programado', 'en_atencion'].includes(c.estado)) acc.push('<button class="btn" data-acc="espera">Poner en espera</button>');
+    if (c.estado === 'atendido' && c.posventa_conforme !== true) acc.push('<button class="btn prim" data-acc="posventa">Registrar posventa</button>');
+    if (c.estado === 'atendido' && c.posventa_conforme === true) acc.push('<button class="btn prim" data-acc="cerrar">Cerrar caso</button>');
+  }
+  let guia = '';
+  if (abierta) guia = `<div class="aviso info" style="margin-top:12px">Visita ${abierta.numero_visita} asignada a ${esc(abierta.tecnico?.nombre_completo)} para el ${fFecha(abierta.fecha_programada)} a las ${fHora(abierta.hora_programada)}. ${abierta.hora_ingreso ? 'El técnico ya llegó; espera a que cierre su reporte.' : 'Espera a que el técnico registre su llegada.'}</div>`;
+  else if (c.estado === 'atendido' && c.posventa_conforme === false) guia = `<div class="aviso" style="margin-top:12px">El cliente no quedó conforme en la posventa. Vuelve a llamar y registra la posventa otra vez cuando esté conforme.</div>`;
+  else if (c.estado === 'en_atencion' && !abierta && visitas.length) guia = `<div class="aviso" style="margin-top:12px">La última visita quedó Pendiente. Pon el caso en espera o programa la siguiente visita.</div>`;
+
+  const e = c.equipos || {};
+  p.dataset.estado = c.estado;
+  p.innerHTML = `
+    <div class="panel-cab" data-estado="${c.estado}">
+      <div class="fila-1"><span class="numero">${esc(c.numero)}</span><button class="btn fantasma" data-cerrar-panel aria-label="Cerrar detalle">Cerrar</button></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">${badge(c.estado)}
+        <span class="mute peq">Registrado el ${fFechaHora(c.creado_en)} · por ${esc(c.canales?.nombre)}</span></div>
+      ${c.motivos_espera ? `<div class="peq" style="margin-top:6px">En espera por: <b>${esc(c.motivos_espera.nombre)}</b></div>` : ''}
+      ${acc.length ? `<div class="acciones-caso">${acc.join('')}</div>` : ''}
+      ${guia}
+    </div>
+    <div class="panel-cuerpo">
+      <h3 class="seccion-t">Cliente</h3>
+      <div class="tarjeta-datos"><dl class="datos">
+        <div class="dato" style="grid-column:1/-1"><dt>Empresa</dt><dd>${esc(c.clientes?.razon_social)}</dd></div>
+        <div class="dato"><dt>RUC</dt><dd>${esc(c.clientes?.ruc)}</dd></div>
+        <div class="dato"><dt>Soporte vigente</dt><dd>${c.clientes?.soporte_vigente ? 'Sí' : 'No'}</dd></div>
+        <div class="dato"><dt>Contacto</dt><dd>${esc(c.contactos?.nombre)}${c.contactos?.cargo ? `<div class="mute peq">${esc(c.contactos.cargo)}</div>` : ''}</dd></div>
+        <div class="dato"><dt>Teléfono del caso</dt><dd><a href="tel:${esc(c.telefono)}">${esc(c.telefono)}</a></dd></div>
+      </dl></div>
+      <h3 class="seccion-t">Sede</h3>
+      <div class="tarjeta-datos"><dl class="datos">
+        <div class="dato"><dt>Sede</dt><dd>${esc(c.sedes?.nombre)}</dd></div>
+        <div class="dato"><dt>Distrito</dt><dd>${esc(c.sedes?.distrito)}</dd></div>
+        <div class="dato" style="grid-column:1/-1"><dt>Dirección</dt><dd>${esc(c.sedes?.direccion)}</dd></div>
+        <div class="dato" style="grid-column:1/-1"><dt>Referencia</dt><dd>${guion(c.sedes?.referencia)}</dd></div>
+      </dl></div>
+      <h3 class="seccion-t">Equipo</h3>
+      <div class="tarjeta-datos"><dl class="datos">
+        <div class="dato"><dt>N° de serie</dt><dd>${esc(e.numero_serie)}</dd></div>
+        <div class="dato"><dt>Línea</dt><dd>${esc(e.lineas_maquina?.nombre)}</dd></div>
+        <div class="dato"><dt>Modelo</dt><dd>${esc(e.modelo)}</dd></div>
+        <div class="dato"><dt>Cabezal</dt><dd>${guion(e.modelos_cabezal?.nombre)}</dd></div>
+        <div class="dato"><dt>N° de cabezales</dt><dd>${guion(e.cabezal_cantidad)}</dd></div>
+        <div class="dato"><dt>Instalación</dt><dd>${e.fecha_instalacion ? fFecha(e.fecha_instalacion) : '—'}</dd></div>
+      </dl></div>
+      <h3 class="seccion-t">Servicio</h3>
+      <div class="tarjeta-datos"><dl class="datos">
+        <div class="dato"><dt>Tipo de servicio</dt><dd>${esc(c.tipos_servicio?.nombre)}</dd></div>
+        <div class="dato"><dt>Modalidad</dt><dd>${esc(c.modalidades?.nombre)}</dd></div>
+        <div class="dato"><dt>Modo de servicio</dt><dd>${esc(c.modo?.nombre)}</dd></div>
+        <div class="dato"><dt>Modo sugerido</dt><dd>${esc(c.sugerido?.nombre)}</dd></div>
+        ${c.motivo_cambio_modo ? `<div class="dato" style="grid-column:1/-1"><dt>Motivo del cambio de modo</dt><dd>${esc(c.motivo_cambio_modo)}</dd></div>` : ''}
+        <div class="dato" style="grid-column:1/-1"><dt>Incidencia</dt><dd class="incidencia">${esc(c.incidencia)}</dd></div>
+      </dl></div>
+      ${c.posventa_en ? `<h3 class="seccion-t">Posventa</h3><div class="tarjeta-datos"><dl class="datos">
+        <div class="dato"><dt>Cliente conforme</dt><dd>${c.posventa_conforme ? 'Sí' : 'No'}</dd></div>
+        <div class="dato"><dt>Fecha</dt><dd>${fFechaHora(c.posventa_en)}</dd></div>
+        <div class="dato" style="grid-column:1/-1"><dt>Comentario</dt><dd>${guion(c.posventa_comentario)}</dd></div></dl></div>` : ''}
+      <h3 class="seccion-t">Visitas</h3>
+      ${visitas.length ? visitas.map((v) => htmlVisita(v, v === abierta)).join('') : '<div class="tarjeta-datos mute">Sin visitas programadas.</div>'}
+      <h3 class="seccion-t">Historial</h3>
+      <ol class="linea-tiempo">${eventos.map((ev) => `<li data-estado="${ev.estado_nuevo}">
+        <div><b style="font-weight:600">${ev.estado_anterior ? esc(ESTADOS[ev.estado_nuevo]) : 'Caso registrado'}</b>${ev.detalle ? ` · ${esc(ev.detalle)}` : ''}</div>
+        <div class="q">${fFechaHora(ev.en)}${ev.quien ? ' · ' + esc(ev.quien.nombre_completo) : ''}</div></li>`).join('')}</ol>
+    </div>`;
+  $('[data-cerrar-panel]', p).onclick = () => { location.hash = '#/casos'; };
+  $$('[data-acc]', p).forEach((b) => b.onclick = () => accionCaso(b.dataset.acc, c, visitas));
+  activarVisitas(p, () => pintarDetalle(id));
+  cargarImagenes(p);
+}
+
+// HTML de una visita (se usa en el detalle del caso)
+function htmlVisita(v, abierta) {
+  const est = v.cerrado_en ? `<span class="res ${v.resultado}">${v.resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</span>` : `<span class="res abierta">${v.hora_ingreso ? 'En atención' : 'Programada'}</span>`;
+  return `<details class="visita" ${abierta ? 'open' : ''}><summary>
+      <div><div class="vt">Visita ${v.numero_visita} · ${fFecha(v.fecha_programada)} · ${fHora(v.hora_programada)}</div><div class="mute peq">${esc(v.tecnico?.nombre_completo)}</div></div>${est}</summary>
+    <div class="vc">${htmlReporteLectura(v)}</div></details>`;
+}
+
+// Reporte en modo lectura (oficina y técnico con reporte cerrado)
+function htmlReporteLectura(v) {
+  const fotos = (t) => (v.reporte_fotos || []).filter((f) => f.tipo === t);
+  const galeria = (t) => fotos(t).length ? `<div class="galeria">${fotos(t).map((f) => `<a href="#" data-img="${esc(f.ruta)}" target="_blank" rel="noopener"><img alt="Foto de ${t}" data-src="${esc(f.ruta)}"></a>`).join('')}</div>` : '<span class="mute">Sin fotos</span>';
+  const puedeNota = v.cerrado_en && ((tiene('tecnico') && v.tecnico_id === yo.id) || tiene('coordinador'));
+  return `<dl class="datos" style="margin-top:14px">
+      <div class="dato"><dt>Llegada</dt><dd>${fHoraTs(v.hora_ingreso)}</dd></div>
+      <div class="dato"><dt>Salida</dt><dd>${fHoraTs(v.hora_salida)}</dd></div>
+      <div class="dato"><dt>Horas</dt><dd>${guion(v.horas)}</dd></div>
+      ${v.requerimiento ? `<div class="dato" style="grid-column:1/-1"><dt>Qué se requiere para continuar</dt><dd>${esc(v.requerimiento)}</dd></div>` : ''}
+      <div class="dato" style="grid-column:1/-1"><dt>Revisión inicial</dt><dd class="texto-largo">${guion(v.revision_inicial)}</dd></div>
+      <div class="dato" style="grid-column:1/-1"><dt>Procedimiento</dt><dd class="texto-largo">${guion(v.procedimiento)}</dd></div>
+      <div class="dato" style="grid-column:1/-1"><dt>Conclusión</dt><dd class="texto-largo">${guion(v.conclusion)}</dd></div>
+      <div class="dato" style="grid-column:1/-1"><dt>Recomendaciones</dt><dd class="texto-largo">${guion(v.recomendaciones)}</dd></div>
+      <div class="dato" style="grid-column:1/-1"><dt>Repuestos</dt><dd>${(v.reporte_repuestos || []).length ? v.reporte_repuestos.map((r) => `${esc(r.cantidad)} × ${esc(r.descripcion)}`).join('<br>') : '—'}</dd></div>
+    </dl>
+    <h4 class="seccion-t">Fotos de ingreso</h4>${galeria('ingreso')}
+    <h4 class="seccion-t">Fotos de salida</h4>${galeria('salida')}
+    <h4 class="seccion-t">Firmas</h4>
+    ${v.firma_operador_ruta || v.firma_cliente_ruta ? `<div class="firmas-ver">
+      ${v.firma_operador_ruta ? `<figure><img alt="Firma del operador" data-src="${esc(v.firma_operador_ruta)}"><figcaption>Operador: ${esc(v.firma_operador_nombre)}</figcaption></figure>` : ''}
+      ${v.firma_cliente_ruta ? `<figure><img alt="Firma del cliente" data-src="${esc(v.firma_cliente_ruta)}"><figcaption>Responsable: ${esc(v.firma_cliente_nombre)}</figcaption></figure>` : ''}
+    </div>` : '<span class="mute">Sin firmas</span>'}
+    ${v.cerrado_en ? `<h4 class="seccion-t">Notas adicionales</h4>
+      ${(v.reporte_notas || []).map((n) => `<div class="tarjeta-datos" style="margin-bottom:8px"><div class="texto-largo">${esc(n.texto)}</div><div class="mute peq" style="margin-top:4px">${fFechaHora(n.creado_en)} · ${esc(n.autor?.nombre_completo || '')}</div></div>`).join('') || '<p class="mute" style="margin-bottom:8px">Sin notas.</p>'}
+      ${puedeNota ? `<form class="pila" data-nota="${v.id}" novalidate><div class="campo" data-campo="texto"><label class="sr" for="n-${v.id}">Nueva nota</label>
+        <textarea id="n-${v.id}" placeholder="El reporte está cerrado: aquí se agregan aclaraciones." style="min-height:70px"></textarea></div>
+        <div><button class="btn mini">Agregar nota</button></div></form>` : ''}` : ''}`;
+}
+
+function activarVisitas(cont, recargar) {
+  $$('form[data-nota]', cont).forEach((f) => f.onsubmit = async (e) => {
+    e.preventDefault();
+    const texto = $('textarea', f).value.trim();
+    if (!pintarErrores(f, texto ? {} : { texto: 'Escribe la nota.' })) return;
+    await ocupado($('button', f), 'Guardando…', async () => {
+      const { error } = await sb.from('reporte_notas').insert({ reporte_id: f.dataset.nota, texto });
+      if (error) return toast(errMsg(error), 'error');
+      toast('Nota agregada');
+      recargar();
+    });
+  });
+}
+
+// Carga imágenes privadas con URL firmada
+async function cargarImagenes(cont) {
+  const imgs = $$('img[data-src]', cont);
+  await Promise.all(imgs.map(async (img) => {
+    const { data } = await sb.storage.from('reportes').createSignedUrl(img.dataset.src, 3600);
+    if (data?.signedUrl) { img.src = data.signedUrl; const a = img.closest('a[data-img]'); if (a) a.href = data.signedUrl; }
+  }));
+}
+
+// ---------------- Acciones del flujo ----------------
+async function accionCaso(acc, c, visitas) {
+  const recargar = async () => { await pintarDetalle(c.id); cargarCasos(); };
+  if (acc === 'programar') {
+    const ok = await dialogoProgramar(c, visitas.length + 1);
+    if (ok) recargar();
+  }
+  if (acc === 'espera') {
+    const d = dialogo({
+      titulo: 'Poner en espera',
+      cuerpo: `<div class="pila"><p class="mute">El caso queda en espera hasta que programes la siguiente visita.</p>
+        <div class="campo" data-campo="motivo"><span class="etq req">Motivo</span><div class="opciones" id="d-mot">${opciones(CAT.activos('motivos_espera'), null)}</div></div></div>`,
+      pie: `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn prim" data-ok>Poner en espera</button>`,
+    });
+    let motivo = null;
+    $('#d-mot', d).onclick = (e) => { const b = e.target.closest('.op'); if (!b) return; motivo = b.dataset.id; $$('.op', d).forEach((x) => x.setAttribute('aria-pressed', x === b)); };
+    $('[data-ok]', d).onclick = (e) => ocupado(e.currentTarget, 'Guardando…', async () => {
+      if (!pintarErrores(d, motivo ? {} : { motivo: 'Elige el motivo.' })) return;
+      const { error } = await sb.rpc('poner_en_espera', { p_caso: c.id, p_motivo: motivo });
+      if (error) return pintarErrores(d, { motivo: errMsg(error) });
+      d.close(); toast('Caso en espera'); recargar();
+    });
+  }
+  if (acc === 'posventa') {
+    const d = dialogo({
+      titulo: 'Registrar posventa',
+      cuerpo: `<div class="pila"><p class="mute">Llama al cliente y pregúntale si quedó conforme con el servicio.</p>
+        <div class="campo" data-campo="conf"><span class="etq req">¿El cliente quedó conforme?</span>
+          <div class="opciones" id="d-conf"><button type="button" class="op" data-v="1" aria-pressed="false">Sí, conforme</button><button type="button" class="op" data-v="0" aria-pressed="false">No</button></div></div>
+        <div class="campo" data-campo="com"><label for="d-com">Comentario</label><textarea id="d-com" placeholder="Lo que dijo el cliente"></textarea></div></div>`,
+      pie: `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn prim" data-ok>Guardar posventa</button>`,
+    });
+    let conf = null;
+    $('#d-conf', d).onclick = (e) => { const b = e.target.closest('.op'); if (!b) return; conf = b.dataset.v === '1'; $$('#d-conf .op', d).forEach((x) => x.setAttribute('aria-pressed', x === b)); };
+    $('[data-ok]', d).onclick = (e) => ocupado(e.currentTarget, 'Guardando…', async () => {
+      if (!pintarErrores(d, conf === null ? { conf: 'Elige una opción.' } : {})) return;
+      const { error } = await sb.rpc('registrar_posventa', { p_caso: c.id, p_conforme: conf, p_comentario: $('#d-com', d).value });
+      if (error) return pintarErrores(d, { com: errMsg(error) });
+      d.close(); toast(conf ? 'Posventa registrada: ya puedes cerrar el caso' : 'Posventa registrada'); recargar();
+    });
+  }
+  if (acc === 'cerrar') {
+    if (!(await confirmar('Cerrar el caso', `El caso <b>${esc(c.numero)}</b> quedará cerrado y ya no se podrá programar otra visita.`, { ok: 'Cerrar caso' }))) return;
+    const { error } = await sb.rpc('cerrar_caso', { p_caso: c.id });
+    if (error) return toast(errMsg(error), 'error');
+    toast('Caso cerrado'); recargar();
+  }
+}
+
+// ---------------- Programación con agenda (formulario y detalle) ----------------
+async function agendaDe(tecnico, fecha) {
+  if (!tecnico || !fecha) return [];
+  const { data } = await sb.from('reportes')
+    .select('id, numero_visita, hora_programada, cerrado_en, resultado, hora_ingreso, casos(id, numero, estado, clientes(razon_social), sedes(distrito))')
+    .eq('tecnico_id', tecnico).eq('fecha_programada', fecha).order('hora_programada');
+  return data || [];
+}
+const CRUCE_MIN = 120;
+const cruces = (visitas, hora) => hora ? visitas.filter((v) => Math.abs(minutos(v.hora_programada) - minutos(hora)) < CRUCE_MIN) : [];
+
+// Componente: técnico + fecha + hora + agenda del técnico. Devuelve { valor(), validar() }
+let TECNICOS = null;
+async function componenteProgramar(cont, inicial = {}) {
+  if (!TECNICOS) { const { data } = await sb.from('tecnicos').select('id, nombre_completo').order('nombre_completo'); TECNICOS = data || []; }
+  const st = { tecnico: inicial.tecnico || '', fecha: inicial.fecha || hoyLima(), hora: inicial.hora || '' };
+  cont.innerHTML = `<div class="pila">
+    <div class="campo" data-campo="tecnico"><span class="etq req">Técnico</span>
+      <div class="opciones" data-tec>${TECNICOS.length ? opciones(TECNICOS.map((t) => ({ id: t.id, nombre: t.nombre_completo })), st.tecnico) : '<span class="mute">No hay técnicos con rol vigente.</span>'}</div></div>
+    <div class="fila">
+      <div class="campo" data-campo="fecha"><label class="req" for="p-fecha-${cont.id}">Fecha</label><input type="date" id="p-fecha-${cont.id}" min="${hoyLima()}" value="${st.fecha}"></div>
+      <div class="campo" data-campo="hora"><label class="req" for="p-hora-${cont.id}">Hora</label><input type="time" id="p-hora-${cont.id}" step="900" value="${st.hora}"></div>
+    </div>
+    <div class="agenda-mini" data-agenda><span class="mute">Elige un técnico para ver su agenda.</span></div>
+  </div>`;
+  const pintarAgenda = async () => {
+    const box = $('[data-agenda]', cont);
+    if (!st.tecnico || !st.fecha) { box.innerHTML = '<span class="mute">Elige un técnico y una fecha para ver su agenda.</span>'; return; }
+    box.innerHTML = '<span class="mute">Cargando agenda…</span>';
+    const vis = await agendaDe(st.tecnico, st.fecha);
+    const nombre = TECNICOS.find((t) => t.id === st.tecnico)?.nombre_completo;
+    const cr = cruces(vis, st.hora);
+    const items = vis.map((v) => ({ v, h: v.hora_programada }));
+    if (st.hora) items.push({ nueva: true, h: st.hora + ':00' });
+    items.sort((a, b) => minutos(a.h) - minutos(b.h));
+    box.innerHTML = `<div class="etq">Agenda de ${esc(nombre)} · ${fDia(st.fecha)}</div>
+      ${vis.length ? '' : '<p class="mute peq" style="margin-top:4px">No tiene visitas ese día.</p>'}
+      <ol>${items.map((it) => it.nueva ? `<li class="nueva"><span class="h">${fHora(it.h)}</span><span>Esta visita</span></li>`
+        : `<li class="${cr.includes(it.v) ? 'cruce' : ''}"><span class="h">${fHora(it.h)}</span><span><b style="font-weight:600">${esc(it.v.casos?.numero)}</b> · ${esc(it.v.casos?.clientes?.razon_social)}<span class="mute peq"> · ${esc(it.v.casos?.sedes?.distrito)}${it.v.cerrado_en ? ' · cerrada' : ''}</span></span></li>`).join('')}</ol>
+      ${cr.length ? `<div class="aviso" style="margin-top:10px">⚠ ${esc(nombre)} tiene ${cr.length === 1 ? 'otra visita' : cr.length + ' visitas'} a menos de 2 horas de esta. Puedes programarla igual si sabes que llega a tiempo.</div>` : ''}`;
+  };
+  $('[data-tec]', cont).onclick = (e) => { const b = e.target.closest('.op'); if (!b) return; st.tecnico = b.dataset.id; $$('[data-tec] .op', cont).forEach((x) => x.setAttribute('aria-pressed', x === b)); pintarAgenda(); };
+  $(`#p-fecha-${cont.id}`).onchange = (e) => { st.fecha = e.target.value; pintarAgenda(); };
+  $(`#p-hora-${cont.id}`).onchange = (e) => { st.hora = e.target.value; pintarAgenda(); };
+  if (st.tecnico) pintarAgenda();
+  return {
+    valor: () => ({ ...st }),
+    errores: () => {
+      const er = {};
+      if (!st.tecnico) er.tecnico = 'Elige el técnico.';
+      if (!st.fecha) er.fecha = 'Elige la fecha.';
+      else if (st.fecha < hoyLima()) er.fecha = 'La fecha ya pasó.';
+      if (!st.hora) er.hora = 'Elige la hora.';
+      return er;
+    },
+  };
+}
+
+async function dialogoProgramar(c, n) {
+  return new Promise(async (res) => {
+    const d = dialogo({
+      titulo: `Programar visita ${n}`, ancho: 620,
+      cuerpo: `<p class="mute" style="margin-bottom:14px">${esc(c.numero)} · ${esc(c.clientes?.razon_social)} · ${esc(c.sedes?.distrito)}</p><div id="d-prog"></div>`,
+      pie: `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn prim" data-ok>Programar visita</button>`,
+    });
+    let ok = false;
+    d.addEventListener('close', () => res(ok));
+    const comp = await componenteProgramar($('#d-prog', d));
+    $('[data-ok]', d).onclick = (e) => ocupado(e.currentTarget, 'Programando…', async () => {
+      if (!pintarErrores(d, comp.errores())) return;
+      const v = comp.valor();
+      const { error } = await sb.rpc('programar_visita', { p_caso: c.id, p_tecnico: v.tecnico, p_fecha: v.fecha, p_hora: v.hora });
+      if (error) return pintarErrores(d, { tecnico: errMsg(error) });
+      ok = true; d.close(); toast(`Visita ${n} programada`);
+    });
+  });
+}
+
+// =====================================================================
+// NUEVO CASO
+// =====================================================================
+let nc = null;
+function vistaNuevo() {
+  nc = {
+    cliente: null, sedes: [], contactos: [], equipos: [], sede: null, equipo: null, contacto: null, telefono: '',
+    canal: null, tipo: null, modalidad: null, modo: null, sugerido: null, motivo: '', incidencia: '',
+    programar: false, prog: null,
+  };
+  pintarVista(`
+    <div class="cabecera"><div><h1>Nuevo caso</h1><p class="sub">Registra el pedido de servicio tal como llega por llamada o WhatsApp.</p></div></div>
+    <div class="nc">
+      <form id="f-nc" novalidate>
+        <section class="bloque" id="b-cli"></section>
+        <section class="bloque" id="b-sede"></section>
+        <section class="bloque" id="b-serv"></section>
+        <section class="bloque" id="b-prog"></section>
+        <div class="pie-fijo"><button type="submit" class="btn prim grande" data-guardar>Registrar caso</button></div>
+      </form>
+      <aside class="resumen"><div class="bloque">
+        <div class="mute peq">N° de caso</div>
+        <div class="numero-prev">OS-${hoyLima().slice(0, 4)}-····</div>
+        <div class="mute peq" style="margin-top:4px">Se asigna al guardar</div>
+        <div class="mute peq" style="margin-top:14px">Fecha y hora de registro</div>
+        <div style="font-weight:600" id="nc-reloj">${fFechaHora(new Date())}</div>
+        <ul class="lst" id="nc-checks"></ul>
+        <button type="button" class="btn prim grande btn-ancho" style="margin-top:18px" data-guardar>Registrar caso</button>
+      </div></aside>
+    </div>`, 'nuevo');
+  const reloj = setInterval(() => { const r = $('#nc-reloj'); if (!r) return clearInterval(reloj); r.textContent = fFechaHora(new Date()); }, 15000);
+  pintarCliente(); pintarSede(); pintarServicio(); pintarProg(); pintarChecks();
+  $('#f-nc').onsubmit = (e) => { e.preventDefault(); guardarCaso(); };
+  $$('[data-guardar]').forEach((b) => b.onclick = (e) => { e.preventDefault(); guardarCaso(); });
+}
+
+function pintarChecks() {
+  const ck = [
+    ['Cliente', !!nc.cliente], ['Sede', !!nc.sede], ['Equipo', !!nc.equipo], ['Contacto y teléfono', !!nc.contacto && nc.telefono.trim().length >= 6],
+    ['Canal, tipo y modalidad', !!(nc.canal && nc.tipo && nc.modalidad)], ['Modo de servicio', !!nc.modo && (nc.modo === nc.sugerido || nc.motivo.trim())],
+    ['Incidencia', !!nc.incidencia.trim()],
+  ];
+  if (nc.programar) { const v = nc.prog?.valor(); ck.push(['Técnico, fecha y hora', !!(v && v.tecnico && v.fecha && v.hora)]); }
+  const l = $('#nc-checks');
+  if (l) l.innerHTML = ck.map(([t, ok]) => `<li class="${ok ? 'hecho' : ''}"><span class="ic"></span>${t}</li>`).join('');
+  $$('[data-guardar]').forEach((b) => { if (!b.disabled) b.textContent = nc.programar ? 'Registrar y programar' : 'Registrar caso'; });
+}
+
+function pintarCliente() {
+  const b = $('#b-cli');
+  const cab = `<div class="bloque-cab"><h2 class="paso-t"><span class="paso-n">1</span>Cliente</h2></div>`;
+  if (nc.cliente) {
+    const c = nc.cliente;
+    b.innerHTML = cab + `<div class="elegido"><div style="min-width:0"><div class="t">${esc(c.razon_social)}</div>
+      <dl class="datos"><div class="dato"><dt>RUC</dt><dd>${esc(c.ruc)}</dd></div>
+      <div class="dato"><dt>Teléfono</dt><dd>${guion(c.telefono)}</dd></div>
+      <div class="dato"><dt>Soporte vigente</dt><dd>${c.soporte_vigente ? 'Sí' : 'No'}</dd></div></dl></div>
+      <button type="button" class="btn mini" data-cambiar>Cambiar</button></div>`;
+    $('[data-cambiar]', b).onclick = () => { Object.assign(nc, { cliente: null, sedes: [], contactos: [], equipos: [], sede: null, equipo: null, contacto: null, telefono: '', modo: null, sugerido: null }); pintarCliente(); pintarSede(); pintarServicio(); pintarChecks(); };
+    return;
+  }
+  b.innerHTML = cab + `<div class="campo" data-campo="cliente"><label class="sr" for="">Buscar cliente</label><div id="cb-cli"></div>
+    <span class="ayuda">Busca por razón social o por RUC. Si no existe, puedes crearlo aquí mismo.</span></div>`;
+  const cb = combobox($('#cb-cli', b), {
+    placeholder: 'Escribe el nombre o el RUC del cliente', etiqueta: 'Buscar cliente', minimo: 1,
+    buscar: async (q) => (await sb.rpc('buscar_clientes', { texto: q })).data || [],
+    principal: (c) => esc(c.razon_social), secundario: (c) => `RUC ${esc(c.ruc)}${c.soporte_vigente ? ' · Soporte vigente' : ''}`,
+    alElegir: elegirCliente,
+    crear: puedeClientes() ? { texto: '+ Crear cliente', accion: async (q) => {
+      const ini = /^\d+$/.test(q) ? { ruc: q } : { razon_social: q.toUpperCase() };
+      const c = await editarRegistro('cliente', ini);
+      if (c) elegirCliente(c);
+    } } : null,
+  });
+  setTimeout(() => cb.foco(), 50);
+}
+
+async function elegirCliente(c) {
+  nc.cliente = c;
+  pintarCliente();
+  $('#b-sede').innerHTML = cargandoVista(2);
+  await cargarHijos();
+  // Autocompletar: sede principal (o única) y contacto si solo hay uno
+  nc.sede = nc.sedes.find((s) => s.principal) || (nc.sedes.length === 1 ? nc.sedes[0] : null);
+  const eqSede = nc.equipos.filter((e) => !nc.sede || e.sede_id === nc.sede.id);
+  if (eqSede.length === 1) await elegirEquipo(eqSede[0], false);
+  if (nc.contactos.length === 1) elegirContacto(nc.contactos[0], false);
+  pintarSede(); pintarChecks();
+}
+async function cargarHijos() {
+  const id = nc.cliente.id;
+  const [s, k, e] = await Promise.all([
+    sb.from('sedes').select('*').eq('cliente_id', id).eq('activo', true).order('principal', { ascending: false }).order('nombre'),
+    sb.from('contactos').select('*').eq('cliente_id', id).eq('activo', true).order('nombre'),
+    sb.from('equipos').select('*, lineas_maquina(nombre), modelos_cabezal(nombre)').eq('cliente_id', id).eq('activo', true).order('numero_serie'),
+  ]);
+  nc.sedes = s.data || []; nc.contactos = k.data || []; nc.equipos = e.data || [];
+}
+function elegirContacto(k, pintar = true) {
+  nc.contacto = k;
+  nc.telefono = k.telefono || nc.cliente.telefono || '';
+  if (pintar) { pintarSede(); pintarChecks(); }
+}
+async function elegirEquipo(e, pintar = true) {
+  nc.equipo = e;
+  if (e.sede_id && (!nc.sede || nc.sede.id !== e.sede_id)) nc.sede = nc.sedes.find((s) => s.id === e.sede_id) || nc.sede;
+  const { data } = await sb.rpc('sugerir_modo_servicio', { p_equipo: e.id });
+  nc.sugerido = data; nc.modo = data; nc.motivo = '';
+  pintarServicio();
+  if (pintar) { pintarSede(); pintarChecks(); }
+}
+
+function pintarSede() {
+  const b = $('#b-sede');
+  const cab = `<div class="bloque-cab"><h2 class="paso-t"><span class="paso-n">2</span>Sede, equipo y contacto</h2></div>`;
+  if (!nc.cliente) { b.classList.add('inactivo'); b.innerHTML = cab + '<p class="mute">Primero elige el cliente.</p>'; return; }
+  b.classList.remove('inactivo');
+  const s = nc.sede, e = nc.equipo, k = nc.contacto;
+  const sedeNom = (id) => nc.sedes.find((x) => x.id === id)?.nombre || 'Sin sede';
+  b.innerHTML = cab + `<div class="pila">
+    <div class="campo" data-campo="sede"><span class="etq req">Sede donde está la máquina</span>
+      ${s ? `<div class="elegido"><div style="min-width:0"><div class="t">${esc(s.nombre)}${s.principal ? ' <span class="chip">Principal</span>' : ''}</div>
+        <dl class="datos"><div class="dato" style="grid-column:1/-1"><dt>Dirección</dt><dd>${esc(s.direccion)}</dd></div>
+        <div class="dato"><dt>Distrito</dt><dd>${esc(s.distrito)}</dd></div><div class="dato"><dt>Referencia</dt><dd>${guion(s.referencia)}</dd></div></dl></div>
+        ${nc.sedes.length > 1 || puedeClientes() ? '<button type="button" class="btn mini" data-cambiar="sede">Cambiar</button>' : ''}</div>` : '<div id="cb-sede"></div>'}
+    </div>
+    <div class="campo" data-campo="equipo"><span class="etq req">Equipo</span>
+      ${e ? `<div class="elegido"><div style="min-width:0"><div class="t">Serie ${esc(e.numero_serie)} · ${esc(e.modelo)}</div>
+        <dl class="datos"><div class="dato"><dt>Línea</dt><dd>${esc(e.lineas_maquina?.nombre)}</dd></div>
+        <div class="dato"><dt>Cabezal</dt><dd>${guion(e.modelos_cabezal?.nombre)}</dd></div>
+        <div class="dato"><dt>N° de cabezales</dt><dd>${guion(e.cabezal_cantidad)}</dd></div>
+        <div class="dato"><dt>Instalación</dt><dd>${e.fecha_instalacion ? fFecha(e.fecha_instalacion) : '—'}</dd></div></dl></div>
+        <button type="button" class="btn mini" data-cambiar="equipo">Cambiar</button></div>` : '<div id="cb-eq"></div>'}
+    </div>
+    <div class="fila">
+      <div class="campo" data-campo="contacto"><span class="etq req">Contacto que reporta</span>
+        ${k ? `<div class="elegido"><div style="min-width:0"><div class="t">${esc(k.nombre)}</div><div class="mute peq">${guion(k.cargo)}</div></div>
+          <button type="button" class="btn mini" data-cambiar="contacto">Cambiar</button></div>` : '<div id="cb-con"></div>'}
+      </div>
+      <div class="campo" data-campo="telefono"><label class="req" for="nc-tel">Teléfono para este caso</label>
+        <input id="nc-tel" type="tel" value="${esc(nc.telefono)}" placeholder="Ej. 987 654 321">
+        <span class="ayuda">${k ? (k.telefono ? 'Del contacto. Puedes corregirlo.' : 'El contacto no tiene teléfono: se usó el del cliente.') : 'Se llena al elegir el contacto.'}</span></div>
+    </div></div>`;
+  $$('[data-cambiar]', b).forEach((x) => x.onclick = () => {
+    const q = x.dataset.cambiar;
+    if (q === 'sede') nc.sede = null;
+    if (q === 'equipo') { nc.equipo = null; nc.sugerido = null; nc.modo = null; pintarServicio(); }
+    if (q === 'contacto') { nc.contacto = null; }
+    pintarSede(); pintarChecks();
+    setTimeout(() => $(`#cb-${q === 'sede' ? 'sede' : q === 'equipo' ? 'eq' : 'con'} input`)?.focus(), 30);
+  });
+  $('#nc-tel').oninput = (ev) => { nc.telefono = ev.target.value; pintarChecks(); };
+  const local = (lista, campos) => async (q) => { const n = normalizar(q); return lista.filter((x) => !n || campos(x).some((c) => normalizar(c).includes(n))); };
+  if (!s) combobox($('#cb-sede'), {
+    placeholder: nc.sedes.length ? 'Busca por nombre, dirección o distrito' : 'El cliente no tiene sedes: créala', etiqueta: 'Buscar sede',
+    buscar: local(nc.sedes, (x) => [x.nombre, x.direccion, x.distrito]),
+    principal: (x) => esc(x.nombre) + (x.principal ? ' <span class="chip">Principal</span>' : ''), secundario: (x) => `${esc(x.direccion)} · ${esc(x.distrito)}`,
+    alElegir: (x) => { nc.sede = x; if (nc.equipo && nc.equipo.sede_id && nc.equipo.sede_id !== x.id) { nc.equipo = null; nc.modo = null; nc.sugerido = null; pintarServicio(); } pintarSede(); pintarChecks(); },
+    crear: puedeClientes() ? { texto: '+ Crear sede', accion: async (q) => { const r = await editarRegistro('sede', { cliente_id: nc.cliente.id, nombre: q, principal: !nc.sedes.length }); if (r) { nc.sedes.push(r); nc.sede = r; pintarSede(); pintarChecks(); } } } : null,
+  });
+  if (!e) combobox($('#cb-eq'), {
+    placeholder: 'Busca por serie, modelo o línea', etiqueta: 'Buscar equipo',
+    buscar: async (q) => { const n = normalizar(q); return nc.equipos.filter((x) => !n || [x.numero_serie, x.modelo, x.lineas_maquina?.nombre].some((c) => normalizar(c).includes(n)))
+      .sort((a, z) => ((z.sede_id === nc.sede?.id) - (a.sede_id === nc.sede?.id))); },
+    principal: (x) => `Serie ${esc(x.numero_serie)} · ${esc(x.modelo)}`,
+    secundario: (x) => `${esc(x.lineas_maquina?.nombre)} · ${x.cabezal_cantidad ? x.cabezal_cantidad + ' × ' : ''}${esc(x.modelos_cabezal?.nombre || 'sin cabezal')} · ${esc(sedeNom(x.sede_id))}`,
+    alElegir: (x) => elegirEquipo(x),
+    crear: puedeClientes() ? { texto: '+ Crear equipo', accion: async (q) => { const r = await editarRegistro('equipo', { cliente_id: nc.cliente.id, sede_id: nc.sede?.id, numero_serie: q }, { sedes: nc.sedes }); if (r) { await cargarHijos(); elegirEquipo(nc.equipos.find((x) => x.id === r.id) || r); } } } : null,
+  });
+  if (!k) combobox($('#cb-con'), {
+    placeholder: 'Busca por nombre o cargo', etiqueta: 'Buscar contacto',
+    buscar: local(nc.contactos, (x) => [x.nombre, x.cargo]),
+    principal: (x) => esc(x.nombre), secundario: (x) => `${guion(x.cargo)} · ${x.telefono ? esc(x.telefono) : 'sin teléfono'}`,
+    alElegir: (x) => elegirContacto(x),
+    crear: puedeClientes() ? { texto: '+ Crear contacto', accion: async (q) => { const r = await editarRegistro('contacto', { cliente_id: nc.cliente.id, nombre: q }); if (r) { nc.contactos.push(r); elegirContacto(r); } } } : null,
+  });
+}
+
+function pintarServicio() {
+  const b = $('#b-serv');
+  const motivoSug = () => {
+    if (!nc.equipo) return '';
+    const m = mesesDesde(nc.equipo.fecha_instalacion);
+    const nom = CAT.nombre('modos_servicio', nc.sugerido);
+    if (nom === 'Garantía del equipo') return `${textoMeses(m)} (menos de 12 meses)`;
+    if (nom === 'Garantía de soporte técnico') return `${textoMeses(m)} y el cliente tiene soporte vigente`;
+    return `${textoMeses(m)} y el cliente no tiene soporte vigente`;
+  };
+  b.innerHTML = `<div class="bloque-cab"><h2 class="paso-t"><span class="paso-n">3</span>Servicio</h2></div>
+  <div class="pila">
+    <div class="fila">
+      <div class="campo" data-campo="canal"><span class="etq req">¿Por dónde llegó el pedido?</span><div class="opciones" data-g="canal">${opciones(CAT.activos('canales'), nc.canal)}</div></div>
+      <div class="campo" data-campo="modalidad"><span class="etq req">Modalidad</span><div class="opciones" data-g="modalidad">${opciones(CAT.activos('modalidades'), nc.modalidad)}</div>
+        <span class="ayuda">Dónde se atiende: en la planta del cliente, a distancia o en nuestro taller.</span></div>
+    </div>
+    <div class="campo" data-campo="tipo"><span class="etq req">Tipo de servicio</span><div class="opciones" data-g="tipo">${opciones(CAT.activos('tipos_servicio'), nc.tipo)}</div></div>
+    <div class="campo" data-campo="modo"><span class="etq req">Modo de servicio</span>
+      ${nc.equipo ? `<div class="opciones" data-g="modo">${opciones(CAT.activos('modos_servicio'), nc.modo, { sugerido: nc.sugerido })}</div>
+        <span class="ayuda">Quién paga. El sistema sugiere <b>${esc(CAT.nombre('modos_servicio', nc.sugerido))}</b>: ${esc(motivoSug())}.</span>`
+      : '<p class="mute">Se sugiere al elegir el equipo.</p>'}
+    </div>
+    ${nc.equipo && nc.modo && nc.modo !== nc.sugerido ? `<div class="campo" data-campo="motivo"><label class="req" for="nc-mot">Motivo del cambio de modo</label>
+      <textarea id="nc-mot" style="min-height:70px" placeholder="Por qué no se usa el modo sugerido">${esc(nc.motivo)}</textarea></div>` : ''}
+    <div class="campo" data-campo="incidencia"><label class="req" for="nc-inc">Incidencia</label>
+      <textarea id="nc-inc" placeholder="Qué le pasa a la máquina, con las palabras del cliente. Ej.: la impresora bota tinta por un lado del cabezal.">${esc(nc.incidencia)}</textarea></div>
+  </div>`;
+  $$('[data-g]', b).forEach((g) => g.onclick = (e) => {
+    const x = e.target.closest('.op'); if (!x) return;
+    const k = g.dataset.g; nc[k] = x.dataset.id;
+    if (k === 'modo') { pintarServicio(); } else $$('.op', g).forEach((o) => o.setAttribute('aria-pressed', o === x));
+    pintarChecks();
+  });
+  $('#nc-inc').oninput = (e) => { nc.incidencia = e.target.value; pintarChecks(); };
+  const mot = $('#nc-mot'); if (mot) { mot.oninput = (e) => { nc.motivo = e.target.value; pintarChecks(); }; }
+}
+
+async function pintarProg() {
+  const b = $('#b-prog');
+  b.innerHTML = `<div class="bloque-cab" style="margin-bottom:${nc.programar ? 14 : 0}px"><h2 class="paso-t"><span class="paso-n">4</span>Programar visita <span class="mute" style="font-weight:400;margin-left:6px">(opcional)</span></h2>
+      <label class="interruptor"><input type="checkbox" id="nc-prog" ${nc.programar ? 'checked' : ''}><span>Programar ahora</span></label></div>
+    ${nc.programar ? '<div id="nc-prog-c"></div>' : '<p class="mute peq" style="margin-top:8px">Si no lo programas ahora, el caso queda <b>Por programar</b> y lo asignas después desde Casos o la Agenda.</p>'}`;
+  $('#nc-prog').onchange = (e) => { nc.programar = e.target.checked; const ant = nc.prog?.valor(); pintarProg().then(() => pintarChecks()); nc._ant = ant; };
+  if (nc.programar) {
+    nc.prog = await componenteProgramar($('#nc-prog-c'), nc._ant || {});
+    $('#nc-prog-c').addEventListener('click', () => setTimeout(pintarChecks, 0));
+    $('#nc-prog-c').addEventListener('change', () => setTimeout(pintarChecks, 0));
+  } else nc.prog = null;
+  pintarChecks();
+}
+
+async function guardarCaso() {
+  const er = {};
+  if (!nc.cliente) er.cliente = 'Elige el cliente.';
+  else {
+    if (!nc.sede) er.sede = 'Elige la sede.';
+    if (!nc.equipo) er.equipo = 'Elige el equipo.';
+    if (!nc.contacto) er.contacto = 'Elige el contacto.';
+    if (nc.telefono.trim().length < 6) er.telefono = 'Escribe un teléfono válido (mínimo 6 caracteres).';
+  }
+  if (!nc.canal) er.canal = 'Elige el canal.';
+  if (!nc.modalidad) er.modalidad = 'Elige la modalidad.';
+  if (!nc.tipo) er.tipo = 'Elige el tipo de servicio.';
+  if (nc.equipo && nc.modo !== nc.sugerido && !nc.motivo.trim()) er.motivo = 'Escribe por qué cambias el modo sugerido.';
+  if (!nc.incidencia.trim()) er.incidencia = 'Describe la incidencia.';
+  if (nc.programar && nc.prog) Object.assign(er, nc.prog.errores());
+  if (!pintarErrores($('#vista'), er)) { toast('Revisa los campos marcados', 'error', 3000); return; }
+  const btns = $$('[data-guardar]');
+  btns.forEach((b) => { b.disabled = true; b.innerHTML = '<span class="spin"></span>Guardando…'; });
+  try {
+    const { data: caso, error } = await sb.from('casos').insert({
+      empresa_id: nc.cliente.empresa_id, cliente_id: nc.cliente.id, sede_id: nc.sede.id, contacto_id: nc.contacto.id, telefono: nc.telefono.trim(),
+      equipo_id: nc.equipo.id, incidencia: nc.incidencia.trim(), canal_id: nc.canal, tipo_servicio_id: nc.tipo, modalidad_id: nc.modalidad,
+      modo_sugerido_id: nc.sugerido, modo_servicio_id: nc.modo, motivo_cambio_modo: nc.modo !== nc.sugerido ? nc.motivo.trim() : null,
+    }).select('id, numero, creado_en').single();
+    if (error) { toast(errMsg(error), 'error'); return; }
+    let prog = null, errProg = null;
+    if (nc.programar) {
+      const v = nc.prog.valor();
+      const r = await sb.rpc('programar_visita', { p_caso: caso.id, p_tecnico: v.tecnico, p_fecha: v.fecha, p_hora: v.hora });
+      if (r.error) errProg = errMsg(r.error); else prog = { ...v, nombre: TECNICOS.find((t) => t.id === v.tecnico)?.nombre_completo };
+    }
+    casosCache = [];
+    pintarVista(`<div class="bloque exito">
+      <div class="mute">Caso registrado</div>
+      <div class="numero">${esc(caso.numero)}</div>
+      <div>${fFechaHora(caso.creado_en)} · ${esc(nc.cliente.razon_social)}</div>
+      ${prog ? `<div class="aviso ok" style="max-width:520px;margin:20px auto 0;justify-content:center">Visita 1 programada con ${esc(prog.nombre)} el ${fFecha(prog.fecha)} a las ${fHora(prog.hora)}.</div>`
+        : errProg ? `<div class="aviso error" style="max-width:520px;margin:20px auto 0">El caso se guardó, pero no se pudo programar la visita: ${esc(errProg)} Queda <b>Por programar</b>.</div>`
+        : `<div class="aviso info" style="max-width:520px;margin:20px auto 0;justify-content:center">Queda Por programar.</div>`}
+      <div class="acc"><a class="btn prim" href="#/casos/${caso.id}">Ver caso</a><a class="btn" href="#/nuevo" id="otro">Registrar otro</a></div>
+    </div>`, 'nuevo-ok');
+    $('#otro').onclick = (e) => { e.preventDefault(); vistaNuevo(); };
+  } finally {
+    btns.forEach((b) => { if (b.isConnected) { b.disabled = false; pintarChecks(); } });
+  }
+}
+
+// =====================================================================
+// AGENDA
+// =====================================================================
+let agendaFecha = null;
+async function vistaAgenda() {
+  agendaFecha = agendaFecha || hoyLima();
+  pintarVista(`
+    <div class="cabecera"><div><h1>Agenda</h1><p class="sub">Visitas programadas por técnico.</p></div>
+      <div class="agenda-cab">
+        <button class="btn" data-d="-1" aria-label="Día anterior">‹</button>
+        <input type="date" id="ag-f" value="${agendaFecha}" style="width:auto">
+        <button class="btn" data-d="1" aria-label="Día siguiente">›</button>
+        <button class="btn fantasma" data-d="0">Hoy</button>
+      </div></div>
+    <h2 id="ag-dia" style="margin-bottom:14px"></h2>
+    <div id="ag">${cargandoVista(3)}</div>`, 'agenda');
+  $$('[data-d]').forEach((b) => b.onclick = () => { const d = +b.dataset.d; agendaFecha = d === 0 ? hoyLima() : sumarDias(agendaFecha, d); $('#ag-f').value = agendaFecha; pintarAgendaDia(); });
+  $('#ag-f').onchange = (e) => { if (e.target.value) { agendaFecha = e.target.value; pintarAgendaDia(); } };
+  pintarAgendaDia();
+}
+async function pintarAgendaDia() {
+  $('#ag-dia').textContent = fDia(agendaFecha).replace(/^./, (x) => x.toUpperCase()) + (agendaFecha === hoyLima() ? ' · hoy' : '');
+  if (!TECNICOS) { const { data } = await sb.from('tecnicos').select('id, nombre_completo').order('nombre_completo'); TECNICOS = data || []; }
+  const { data, error } = await sb.from('reportes')
+    .select('id, tecnico_id, numero_visita, hora_programada, cerrado_en, resultado, hora_ingreso, casos(id, numero, estado, clientes(razon_social), sedes(distrito))')
+    .eq('fecha_programada', agendaFecha).order('hora_programada');
+  if (error) { $('#ag').innerHTML = `<div class="aviso error">${esc(errMsg(error))}</div>`; return; }
+  if (!TECNICOS.length) { $('#ag').innerHTML = '<div class="bloque vacio"><b>No hay técnicos con rol vigente</b></div>'; return; }
+  $('#ag').innerHTML = `<div class="agenda-cols">${TECNICOS.map((t) => {
+    const vs = (data || []).filter((v) => v.tecnico_id === t.id);
+    return `<section class="ag-col"><h3>${esc(t.nombre_completo)} <span class="chip">${vs.length} ${vs.length === 1 ? 'visita' : 'visitas'}</span></h3>
+      ${vs.length ? vs.map((v) => { const cr = cruces(vs.filter((x) => x !== v), v.hora_programada).length;
+        return `<button type="button" class="ag-item ${cr ? 'cruce' : ''}" data-estado="${v.casos?.estado}" data-caso="${v.casos?.id}">
+          <span class="h">${fHora(v.hora_programada)}</span>
+          <span style="min-width:0"><b style="font-weight:600">${esc(v.casos?.numero)}</b> ${v.numero_visita > 1 ? `<span class="chip">Visita ${v.numero_visita}</span>` : ''}
+            <div class="peq">${esc(v.casos?.clientes?.razon_social)}</div>
+            <div class="mute peq">${esc(v.casos?.sedes?.distrito)} · ${v.cerrado_en ? (v.resultado === 'resuelto' ? 'Resuelta' : 'Pendiente') : v.hora_ingreso ? 'En atención' : 'Por atender'}${cr ? ' · cruce de horario' : ''}</div></span>
+        </button>`; }).join('') : '<p class="mute">Libre todo el día.</p>'}</section>`;
+  }).join('')}</div>`;
+  $$('#ag [data-caso]').forEach((b) => b.onclick = () => { location.hash = '#/casos/' + b.dataset.caso; });
+}
+
+// =====================================================================
+// MIS SERVICIOS (técnico)
+// =====================================================================
+let pestanaServ = 'hoy';
+async function vistaServicios() {
+  pintarVista(`<div class="cabecera"><div><h1>Mis servicios</h1><p class="sub" id="ms-sub"></p></div></div>
+    <div class="pestanas" role="tablist">
+      <button role="tab" data-p="hoy">Hoy</button><button role="tab" data-p="proximos">Próximos</button><button role="tab" data-p="cerrados">Cerrados</button>
+    </div><div id="ms">${cargandoVista(3)}</div>`, 'servicios');
+  $$('[data-p]').forEach((b) => b.onclick = () => { pestanaServ = b.dataset.p; pintarServicios(); });
+  pintarServicios();
+}
+async function pintarServicios() {
+  $$('[data-p]').forEach((b) => b.setAttribute('aria-selected', b.dataset.p === pestanaServ));
+  const hoy = hoyLima();
+  $('#ms-sub').textContent = fDia(hoy).replace(/^./, (x) => x.toUpperCase());
+  const tarjeta = (s, conFecha) => `<button type="button" class="serv" data-rep="${s.reporte_id}">
+      <div><div class="hora">${fHora(s.hora_programada)}</div>${conFecha ? `<div class="fecha">${fFecha(s.fecha_programada, { day: 'numeric', month: 'short' })}</div>` : ''}</div>
+      <div style="min-width:0">
+        <div class="cli">${esc(s.cliente)}</div>
+        <div class="dir">${esc(s.direccion)} · ${esc(s.distrito)}</div>
+        ${s.referencia ? `<div class="mute peq">Ref.: ${esc(s.referencia)}</div>` : ''}
+        <div class="met"><span><b>${esc(s.numero)}</b></span>${s.numero_visita > 1 ? `<span class="chip">Visita ${s.numero_visita}</span>` : ''}<span>${esc(s.tipo_servicio)}</span><span>${esc(s.modalidad)}</span><span>Serie ${esc(s.numero_serie)}</span>
+          ${s.hora_ingreso ? '<span class="res abierta">En atención</span>' : ''}</div>
+      </div></button>`;
+  let html = '';
+  if (pestanaServ === 'cerrados') {
+    const { data } = await sb.from('reportes').select('id, numero_visita, fecha_programada, hora_programada, resultado, cerrado_en, casos(numero, clientes(razon_social), sedes(distrito))')
+      .eq('tecnico_id', yo.id).not('cerrado_en', 'is', null).order('cerrado_en', { ascending: false }).limit(40);
+    html = (data || []).length ? data.map((r) => `<button type="button" class="serv" data-rep="${r.id}">
+        <div><div class="hora" style="font-size:22px">${fFecha(r.fecha_programada, { day: 'numeric', month: 'short' })}</div></div>
+        <div><div class="cli">${esc(r.casos?.clientes?.razon_social)}</div><div class="met"><b>${esc(r.casos?.numero)}</b><span>Visita ${r.numero_visita}</span><span class="res ${r.resultado}">${r.resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</span></div></div>
+      </button>`).join('') : '<div class="bloque vacio"><b>Aún no tienes reportes cerrados</b></div>';
+  } else {
+    const { data, error } = await sb.from('mis_servicios').select('*').order('fecha_programada').order('hora_programada');
+    if (error) { $('#ms').innerHTML = `<div class="aviso error">${esc(errMsg(error))}</div>`; return; }
+    const todo = data || [];
+    if (pestanaServ === 'hoy') {
+      const atras = todo.filter((s) => s.fecha_programada < hoy), dHoy = todo.filter((s) => s.fecha_programada === hoy);
+      html = (atras.length ? `<div class="grupo-t">De días anteriores, sin cerrar</div>${atras.map((s) => tarjeta(s, true)).join('')}<div class="grupo-t">Hoy</div>` : '') +
+        (dHoy.length ? dHoy.map((s) => tarjeta(s)).join('') : '<div class="bloque vacio"><b>No tienes visitas para hoy</b>Revisa la pestaña Próximos.</div>');
+    } else {
+      const prox = todo.filter((s) => s.fecha_programada > hoy);
+      html = prox.length ? prox.map((s) => tarjeta(s, true)).join('') : '<div class="bloque vacio"><b>No tienes visitas próximas</b></div>';
+    }
+  }
+  $('#ms').innerHTML = html;
+  $$('#ms [data-rep]').forEach((b) => b.onclick = () => { location.hash = '#/reporte/' + b.dataset.rep; });
+}
+
+// =====================================================================
+// REPORTE (técnico, por pasos)
+// =====================================================================
+const PASOS = ['Llegada', 'Trabajo', 'Repuestos', 'Fotos', 'Firmas', 'Cierre'];
+let rp = null;
+async function vistaReporte(id) {
+  pintarVista(cargandoVista(4), 'reporte');
+  const { data: r, error } = await sb.from('reportes').select(`*, tecnico:perfiles!reportes_tecnico_id_fkey(nombre_completo), reporte_repuestos(*), reporte_fotos(*),
+    reporte_notas(*, autor:perfiles!reporte_notas_autor_id_fkey(nombre_completo)),
+    casos(id, numero, incidencia, telefono, clientes(razon_social), sedes(nombre, direccion, distrito, referencia), contactos(nombre, cargo),
+      equipos(numero_serie, modelo, cabezal_cantidad, lineas_maquina(nombre), modelos_cabezal(nombre)), tipos_servicio(nombre), modalidades(nombre))`).eq('id', id).maybeSingle();
+  if (error || !r) { pintarVista(`<div class="aviso error">${error ? esc(errMsg(error)) : 'Reporte no encontrado.'}</div>`, 'reporte'); return; }
+  const editable = !r.cerrado_en && r.tecnico_id === yo.id && tiene('tecnico');
+  const c = r.casos;
+  const cab = `<a href="${tiene('tecnico') ? '#/servicios' : '#/casos/' + c.id}" class="btn fantasma" style="margin-bottom:8px">‹ Volver</a>
+    <div class="rep-cab">
+      <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap"><span class="numero">${esc(c.numero)} · Visita ${r.numero_visita}</span>
+        <span class="mute peq">${fFecha(r.fecha_programada)} · ${fHora(r.hora_programada)}</span></div>
+      <div style="font-weight:600;font-size:17px;margin-top:4px">${esc(c.clientes?.razon_social)}</div>
+      <div>${esc(c.sedes?.direccion)} · ${esc(c.sedes?.distrito)}${c.sedes?.referencia ? ` <span class="mute">(${esc(c.sedes.referencia)})</span>` : ''}</div>
+      <details style="margin-top:8px"><summary class="peq" style="cursor:pointer;color:var(--accion);font-weight:600">Ver equipo e incidencia</summary>
+        <dl class="datos"><div class="dato"><dt>Equipo</dt><dd>Serie ${esc(c.equipos?.numero_serie)} · ${esc(c.equipos?.modelo)}</dd></div>
+        <div class="dato"><dt>Línea</dt><dd>${esc(c.equipos?.lineas_maquina?.nombre)}</dd></div>
+        <div class="dato"><dt>Cabezales</dt><dd>${c.equipos?.cabezal_cantidad ? c.equipos.cabezal_cantidad + ' × ' : ''}${guion(c.equipos?.modelos_cabezal?.nombre)}</dd></div>
+        <div class="dato"><dt>Servicio</dt><dd>${esc(c.tipos_servicio?.nombre)} · ${esc(c.modalidades?.nombre)}</dd></div>
+        <div class="dato"><dt>Contacto</dt><dd>${esc(c.contactos?.nombre)} · <a href="tel:${esc(c.telefono)}">${esc(c.telefono)}</a></dd></div>
+        <div class="dato" style="grid-column:1/-1"><dt>Incidencia</dt><dd class="incidencia">${esc(c.incidencia)}</dd></div></dl></details>
+    </div>`;
+  if (!editable) {
+    pintarVista(`<div class="rep">${cab}<div class="bloque"><div class="bloque-cab"><h2>Reporte ${r.cerrado_en ? 'cerrado' : ''}</h2>
+      ${r.cerrado_en ? `<span class="res ${r.resultado}">${r.resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</span>` : ''}</div>${htmlReporteLectura(r)}</div></div>`, 'reporte');
+    activarVisitas($('#vista'), () => vistaReporte(id));
+    cargarImagenes($('#vista'));
+    return;
+  }
+  rp = { r, paso: r.hora_ingreso ? (rp?.r?.id === id ? rp.paso : 1) : 0 };
+  pintarVista(`<div class="rep">${cab}
+    <nav class="pasos" aria-label="Pasos del reporte" id="rp-pasos"></nav>
+    <section class="bloque" id="rp-c"></section>
+    <div class="rep-nav"><button class="btn" id="rp-ant">‹ Anterior</button><button class="btn prim" id="rp-sig">Siguiente ›</button></div>
+  </div>`, 'reporte');
+  $('#rp-ant').onclick = () => irPaso(rp.paso - 1);
+  $('#rp-sig').onclick = () => irPaso(rp.paso + 1);
+  irPaso(rp.paso);
+}
+
+function pasoHecho(i) {
+  const r = rp.r;
+  return [!!r.hora_ingreso, !!(r.procedimiento?.trim() && r.conclusion?.trim()), (r.reporte_repuestos || []).length > 0,
+    (r.reporte_fotos || []).length > 0, !!(r.firma_operador_ruta && r.firma_cliente_ruta), !!r.cerrado_en][i];
+}
+function pintarPasos() {
+  $('#rp-pasos').innerHTML = PASOS.map((p, i) => `<button type="button" data-i="${i}" class="${pasoHecho(i) ? 'hecho' : ''}" ${i === rp.paso ? 'aria-current="step"' : ''} ${!rp.r.hora_ingreso && i > 0 ? 'disabled' : ''}>
+    <span class="barra"></span><span class="nom">${i + 1}. ${p}</span></button>`).join('');
+  $$('#rp-pasos [data-i]').forEach((b) => b.onclick = () => irPaso(+b.dataset.i));
+  $('#rp-ant').classList.toggle('oculto', rp.paso === 0);
+  $('#rp-sig').classList.toggle('oculto', rp.paso === PASOS.length - 1);
+  $('#rp-sig').disabled = !rp.r.hora_ingreso;
+}
+function irPaso(i) {
+  if (i < 0 || i >= PASOS.length) return;
+  if (i > 0 && !rp.r.hora_ingreso) return;
+  rp.paso = i;
+  pintarPasos();
+  [pasoLlegada, pasoTrabajo, pasoRepuestos, pasoFotos, pasoFirmas, pasoCierre][i]($('#rp-c'));
+  $('#rp-pasos').scrollIntoView({ block: 'nearest' });
+}
+async function recargarRp() {
+  const { data } = await sb.from('reportes').select('*, reporte_repuestos(*), reporte_fotos(*)').eq('id', rp.r.id).single();
+  Object.assign(rp.r, data);
+}
+
+function pasoLlegada(b) {
+  const r = rp.r;
+  if (r.hora_ingreso) {
+    b.innerHTML = `<div class="llegada"><div class="mute">Llegada registrada</div><div class="reloj">${fHoraTs(r.hora_ingreso)}</div>
+      <p class="mute">El caso pasó a En atención. Sigue con el trabajo.</p></div>`;
+    return;
+  }
+  b.innerHTML = `<div class="llegada"><div class="mute">Cuando estés en la sede del cliente</div><div class="reloj" id="rp-reloj">${fHoraTs(new Date())}</div>
+    <button class="btn prim grande" id="rp-lleg">Registrar llegada</button>
+    <p class="mute peq" style="margin-top:12px">Se guarda la hora exacta. Después podrás llenar el reporte.</p></div>`;
+  $('#rp-lleg').onclick = (e) => ocupado(e.currentTarget, 'Registrando…', async () => {
+    const { error } = await sb.rpc('registrar_ingreso', { p_reporte: r.id });
+    if (error) return toast(errMsg(error), 'error');
+    await recargarRp(); toast('Llegada registrada'); irPaso(1);
+  });
+}
+
+function pasoTrabajo(b) {
+  const r = rp.r;
+  const campos = [
+    ['revision_inicial', 'Revisión inicial', 'Cómo encontraste la máquina.', false],
+    ['procedimiento', 'Procedimiento', 'Qué hiciste, paso a paso.', true],
+    ['conclusion', 'Conclusión', 'Cómo quedó la máquina.', true],
+    ['recomendaciones', 'Recomendaciones', 'Qué debe hacer el cliente.', false],
+  ];
+  b.innerHTML = `<div class="bloque-cab"><h2>Trabajo realizado</h2><span class="guardado" id="rp-g"></span></div><div class="pila">
+    ${campos.map(([k, t, ph, req]) => `<div class="campo" data-campo="${k}"><label for="rp-${k}" class="${req ? 'req' : ''}">${t}</label>
+      <textarea id="rp-${k}" data-k="${k}" placeholder="${ph}">${esc(r[k] || '')}</textarea></div>`).join('')}
+    <p class="mute peq">Se guarda solo mientras escribes. Procedimiento y conclusión son obligatorios para cerrar.</p></div>`;
+  // Un guardado con espera por campo: escribir en uno no cancela el del otro.
+  const guardarCampo = async (k, v) => {
+    const g = $('#rp-g'); if (g) g.textContent = 'Guardando…';
+    const { error } = await sb.from('reportes').update({ [k]: v || null }).eq('id', r.id);
+    if (error) { if ($('#rp-g')) $('#rp-g').textContent = ''; return toast(errMsg(error), 'error'); }
+    r[k] = v; if ($('#rp-g')) $('#rp-g').textContent = 'Guardado ' + fHoraTs(new Date()); if ($('#rp-pasos')) pintarPasos();
+  };
+  $$('textarea[data-k]', b).forEach((t) => {
+    const lento = debounce(() => guardarCampo(t.dataset.k, t.value), 700);
+    t.oninput = () => { $('#rp-g').textContent = 'Sin guardar…'; lento(); };
+    t.onblur = () => { if (t.value !== (r[t.dataset.k] || '')) guardarCampo(t.dataset.k, t.value); };
+  });
+}
+
+function pasoRepuestos(b) {
+  const lst = rp.r.reporte_repuestos || [];
+  b.innerHTML = `<div class="bloque-cab"><h2>Repuestos usados</h2></div>
+    ${lst.length ? `<ul class="repuestos">${lst.map((x) => `<li><span><b>${esc(x.cantidad)}</b> × ${esc(x.descripcion)}</span><button class="btn mini peligro" data-q="${x.id}">Quitar</button></li>`).join('')}</ul>` : '<p class="mute" style="margin-bottom:12px">Sin repuestos. Si no usaste ninguno, pasa al siguiente paso.</p>'}
+    <form class="repuesto-form" id="rp-rf" novalidate>
+      <div class="campo" data-campo="desc"><label for="rp-rd">Repuesto</label><input id="rp-rd" type="text" placeholder="Ej. Dámper i3200"></div>
+      <div class="campo" data-campo="cant"><label for="rp-rc">Cant.</label><input id="rp-rc" type="number" min="1" step="1" value="1" inputmode="numeric"></div>
+      <button class="btn">Agregar</button></form>`;
+  $('#rp-rf').onsubmit = async (e) => {
+    e.preventDefault();
+    const d = $('#rp-rd').value.trim(), c = Number($('#rp-rc').value);
+    const er = {}; if (!d) er.desc = 'Escribe el repuesto.'; if (!(c > 0)) er.cant = 'Mayor a 0.';
+    if (!pintarErrores(b, er)) return;
+    await ocupado($('#rp-rf button'), 'Agregando…', async () => {
+      const { error } = await sb.from('reporte_repuestos').insert({ reporte_id: rp.r.id, descripcion: d, cantidad: c });
+      if (error) return toast(errMsg(error), 'error');
+      await recargarRp(); pasoRepuestos(b); pintarPasos(); $('#rp-rd').focus();
+    });
+  };
+  $$('[data-q]', b).forEach((x) => x.onclick = async () => {
+    const { error } = await sb.from('reporte_repuestos').delete().eq('id', x.dataset.q);
+    if (error) return toast(errMsg(error), 'error');
+    await recargarRp(); pasoRepuestos(b); pintarPasos();
+  });
+}
+
+// Reduce la foto antes de subirla (las del celular pesan mucho)
+async function comprimir(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const max = 1600, k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    return await new Promise((res) => cv.toBlob((bl) => res(bl || file), 'image/jpeg', 0.82));
+  } catch { return file; }
+}
+
+function pasoFotos(b) {
+  const grupo = (t, titulo, ayuda) => `<div class="fotos-grupo" data-tipo="${t}">
+    <h3>${titulo}</h3><p class="mute peq">${ayuda}</p>
+    <div class="fotos-acc">
+      <label class="btn">${IC.camara}Tomar foto<input type="file" accept="image/*" capture="environment" data-subir="${t}"></label>
+      <label class="btn">${IC.galeria}Elegir varias<input type="file" accept="image/*" multiple data-subir="${t}"></label>
+    </div>
+    <div class="galeria" data-gal="${t}"></div></div>`;
+  b.innerHTML = `<div class="bloque-cab"><h2>Fotos</h2></div>
+    ${grupo('ingreso', 'Al llegar', 'Cómo encontraste la máquina.')}${grupo('salida', 'Al terminar', 'Cómo queda la máquina.')}`;
+  const pintarGal = async () => {
+    for (const t of ['ingreso', 'salida']) {
+      const fs = (rp.r.reporte_fotos || []).filter((f) => f.tipo === t);
+      const g = $(`[data-gal="${t}"]`, b);
+      g.innerHTML = fs.length ? fs.map((f) => `<div class="ft"><img alt="Foto" data-src="${esc(f.ruta)}"><button type="button" class="quitar" data-qf="${f.id}" aria-label="Quitar foto">×</button></div>`).join('') : '<span class="mute peq" style="grid-column:1/-1">Todavía no hay fotos.</span>';
+    }
+    cargarImagenes(b);
+  };
+  pintarGal();
+  $$('input[data-subir]', b).forEach((inp) => inp.onchange = async () => {
+    const t = inp.dataset.subir, files = [...inp.files]; inp.value = '';
+    if (!files.length) return;
+    const g = $(`[data-gal="${t}"]`, b);
+    g.querySelector('.mute')?.remove();
+    const tiles = files.map((f) => { const d = document.createElement('div'); d.className = 'ft'; d.innerHTML = `<img alt=""><div class="cargando"><span class="spin"></span></div>`; d.querySelector('img').src = URL.createObjectURL(f); g.appendChild(d); return d; });
+    let fallos = 0;
+    await Promise.all(files.map(async (f, i) => {
+      const blob = await comprimir(f);
+      const ruta = `${rp.r.id}/${t}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
+      const up = await sb.storage.from('reportes').upload(ruta, blob, { contentType: 'image/jpeg' });
+      if (up.error) { fallos++; tiles[i].classList.add('fallo'); return; }
+      const { error } = await sb.from('reporte_fotos').insert({ reporte_id: rp.r.id, tipo: t, ruta });
+      if (error) { fallos++; tiles[i].classList.add('fallo'); }
+    }));
+    await recargarRp(); pintarGal(); pintarPasos();
+    if (fallos) toast(`${fallos} foto(s) no se pudieron subir. Inténtalo de nuevo.`, 'error'); else toast(files.length === 1 ? 'Foto subida' : `${files.length} fotos subidas`);
+  });
+  b.addEventListener('click', async (e) => {
+    const q = e.target.closest('[data-qf]'); if (!q) return;
+    if (!(await confirmar('Quitar foto', 'La foto se quitará del reporte.', { ok: 'Quitar', peligro: true }))) return;
+    const { error } = await sb.from('reporte_fotos').delete().eq('id', q.dataset.qf);
+    if (error) return toast(errMsg(error), 'error');
+    await recargarRp(); pintarGal(); pintarPasos();
+  });
+}
+
+function pasoFirmas(b) {
+  const r = rp.r;
+  b.innerHTML = `<div class="bloque-cab"><h2>Firmas</h2></div>
+    <div class="aviso info" style="margin-bottom:18px">El documento pide que el operador y el cliente firmen en el celular. Son obligatorias para cerrar como Resuelto.</div>
+    <div class="pila" data-firma="operador" style="margin-bottom:28px"></div>
+    <div class="pila" data-firma="cliente"></div>`;
+  const TXT = {
+    operador: ['Operador de la máquina', 'La persona del cliente que usa la máquina día a día.'],
+    cliente: ['Responsable del cliente', 'Quien da conformidad por la empresa (jefe, encargado o dueño).'],
+  };
+  // Cada firma se pinta sola: guardar una no borra lo que ya se dibujó en la otra.
+  const pintarUna = (k) => {
+    const sec = $(`[data-firma="${k}"]`, b);
+    const ruta = r[`firma_${k}_ruta`], nombre = r[`firma_${k}_nombre`] || '';
+    sec.innerHTML = `<div><h3>${TXT[k][0]}</h3><p class="mute peq">${TXT[k][1]}</p></div>
+      <div class="campo" data-campo="nombre"><label for="f-${k}-n" class="req">Nombre de quien firma</label><input id="f-${k}-n" type="text" value="${esc(nombre)}"></div>
+      ${ruta ? `<div class="firma-guardada"><img alt="Firma" data-src="${esc(ruta)}"></div><div><button type="button" class="btn mini" data-refirmar>Firmar de nuevo</button></div>`
+      : `<div class="campo" data-campo="trazo"><div class="firma-caja"><canvas></canvas><div class="linea-firma"></div><div class="ph">Firma aquí con el dedo</div></div></div>
+        <div style="display:flex;gap:8px"><button type="button" class="btn" data-limpiar>Borrar</button><button type="button" class="btn prim" data-gfirma>Guardar firma</button></div>`}`;
+    if (ruta) {
+      cargarImagenes(sec);
+      $('[data-refirmar]', sec).onclick = () => { r[`firma_${k}_ruta`] = null; pintarUna(k); };
+      $('input', sec).onchange = async (e) => {
+        const v = e.target.value.trim();
+        if (!v) { e.target.value = r[`firma_${k}_nombre`] || ''; return; }
+        const { error } = await sb.from('reportes').update({ [`firma_${k}_nombre`]: v }).eq('id', r.id);
+        if (error) return toast(errMsg(error), 'error');
+        r[`firma_${k}_nombre`] = v; toast('Nombre actualizado');
+      };
+      return;
+    }
+    const cv = $('canvas', sec), ctx = cv.getContext('2d');
+    let trazos = 0, dibujando = false;
+    const rr0 = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cv.width = rr0.width * dpr; cv.height = rr0.height * dpr; ctx.scale(dpr, dpr);
+    ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#13213a';
+    const pt = (e) => { const rr = cv.getBoundingClientRect(); return [e.clientX - rr.left, e.clientY - rr.top]; };
+    cv.onpointerdown = (e) => { dibujando = true; cv.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pt(e)); trazos++; $('.ph', sec).style.display = 'none'; };
+    cv.onpointermove = (e) => { if (!dibujando) return; ctx.lineTo(...pt(e)); ctx.stroke(); };
+    cv.onpointerup = cv.onpointercancel = () => { dibujando = false; };
+    $('[data-limpiar]', sec).onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); trazos = 0; $('.ph', sec).style.display = ''; };
+    $('[data-gfirma]', sec).onclick = (e) => ocupado(e.currentTarget, 'Guardando…', async () => {
+      const nombre = $('input', sec).value.trim();
+      const er = {}; if (!nombre) er.nombre = 'Escribe el nombre.'; if (!trazos) er.trazo = 'Falta la firma.';
+      if (!pintarErrores(sec, er)) return;
+      const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+      const ruta2 = `${r.id}/firma-${k}-${Date.now()}.png`;
+      const up = await sb.storage.from('reportes').upload(ruta2, blob, { contentType: 'image/png' });
+      if (up.error) return toast(errMsg(up.error), 'error');
+      const { error } = await sb.from('reportes').update({ [`firma_${k}_nombre`]: nombre, [`firma_${k}_ruta`]: ruta2 }).eq('id', r.id);
+      if (error) return toast(errMsg(error), 'error');
+      r[`firma_${k}_nombre`] = nombre; r[`firma_${k}_ruta`] = ruta2;
+      toast('Firma guardada'); pintarUna(k); pintarPasos();
+    });
+  };
+  pintarUna('operador'); pintarUna('cliente');
+}
+
+function pasoCierre(b) {
+  const r = rp.r;
+  let resultado = null;
+  const items = [
+    ['Llegada registrada', !!r.hora_ingreso, true],
+    ['Procedimiento', !!r.procedimiento?.trim(), true],
+    ['Conclusión', !!r.conclusion?.trim(), true],
+    ['Fotos de ingreso', (r.reporte_fotos || []).some((f) => f.tipo === 'ingreso'), false],
+    ['Fotos de salida', (r.reporte_fotos || []).some((f) => f.tipo === 'salida'), false],
+    ['Firma del operador', !!r.firma_operador_ruta, 'resuelto'],
+    ['Firma del responsable', !!r.firma_cliente_ruta, 'resuelto'],
+  ];
+  const pintar = () => {
+    b.innerHTML = `<div class="bloque-cab"><h2>Resultado y cierre</h2></div>
+    <ul class="verif" style="margin-bottom:20px">${items.map(([t, ok, req]) => `<li class="${ok ? 'si' : req === true || (req === 'resuelto' && resultado === 'resuelto') ? 'no' : 'op-n'}">
+      <span class="ic">${ok ? '✓' : '!'}</span><span>${t}${!ok && req === 'resuelto' ? ' <span class="mute peq">(obligatoria si es Resuelto)</span>' : ''}${!ok && !req ? ' <span class="mute peq">(recomendado)</span>' : ''}</span></li>`).join('')}</ul>
+    <div class="pila">
+      <div class="campo" data-campo="resultado"><span class="etq req">¿Cómo quedó el servicio?</span>
+        <div class="opciones" id="rp-res"><button type="button" class="op" data-v="resuelto" aria-pressed="${resultado === 'resuelto'}">Resuelto</button>
+        <button type="button" class="op" data-v="pendiente" aria-pressed="${resultado === 'pendiente'}">Pendiente</button></div>
+        <span class="ayuda">Pendiente: hace falta otra visita (por ejemplo, para cambiar una pieza).</span></div>
+      ${resultado === 'pendiente' ? `<div class="campo" data-campo="req"><label class="req" for="rp-req">Qué se requiere para continuar</label><textarea id="rp-req" placeholder="Ej. Cambiar el cabezal: se cotiza al cliente.">${esc(b._req || '')}</textarea></div>` : ''}
+      <div><button class="btn prim grande" id="rp-cerrar" ${resultado ? '' : 'disabled'}>Cerrar reporte</button></div>
+      <p class="mute peq">Al cerrar, el reporte queda bloqueado: solo se podrán agregar notas adicionales.</p>
+    </div>`;
+    $('#rp-res').onclick = (e) => { const x = e.target.closest('.op'); if (!x) return; b._req = $('#rp-req')?.value || b._req; resultado = x.dataset.v; pintar(); };
+    const rq = $('#rp-req'); if (rq) rq.oninput = () => { b._req = rq.value; };
+    $('#rp-cerrar').onclick = async (e) => {
+      const boton = e.currentTarget;
+      const req = $('#rp-req')?.value.trim() || '';
+      const er = {};
+      if (resultado === 'pendiente' && !req) er.req = 'Indica qué se requiere.';
+      if (resultado === 'resuelto' && !(r.firma_operador_ruta && r.firma_cliente_ruta)) er.resultado = 'Para cerrar como Resuelto faltan las firmas: vuelve al paso 5.';
+      if (!(r.procedimiento?.trim() && r.conclusion?.trim())) er.resultado = 'Completa el procedimiento y la conclusión en el paso 2.';
+      if (!pintarErrores(b, er)) return;
+      if (!(await confirmar('Cerrar reporte', `Se cerrará la visita ${r.numero_visita} como <b>${resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</b>. Después no podrás editarla.`, { ok: 'Cerrar reporte' }))) return;
+      await ocupado(boton, 'Cerrando…', async () => {
+        const { error } = await sb.rpc('cerrar_reporte', { p_reporte: r.id, p_resultado: resultado, p_requerimiento: req || null });
+        if (error) return pintarErrores(b, { resultado: errMsg(error) });
+        toast('Reporte cerrado'); rp = null; location.hash = '#/servicios';
+      });
+    };
+  };
+  pintar();
+}
+
+// =====================================================================
+// ADMINISTRACIÓN
+// =====================================================================
+function subnavAdmin(act) {
+  const t = [['#/admin/clientes', 'Clientes', true]];
+  if (esGerente()) t.push(['#/admin/catalogos', 'Catálogos'], ['#/admin/usuarios', 'Usuarios y roles']);
+  return `<div class="cabecera"><div><h1>Administración</h1></div></div>
+    <nav class="subnav">${t.map(([h, n]) => `<a href="${h}" ${act === h ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
+}
+
+// Formularios de registros (cliente, sede, contacto, equipo)
+const ESQUEMAS = {
+  cliente: { tabla: 'clientes', titulo: 'cliente', campos: [
+    ['razon_social', 'Razón social', 'text', true], ['ruc', 'RUC', 'text', true, '11 dígitos'], ['telefono', 'Teléfono', 'tel'], ['email', 'Correo', 'email'],
+    ['soporte_vigente', 'Tiene soporte técnico vigente', 'check'] ] },
+  sede: { tabla: 'sedes', titulo: 'sede', campos: [
+    ['nombre', 'Nombre de la sede', 'text', true, 'Ej. Planta Ate'], ['direccion', 'Dirección', 'text', true], ['distrito', 'Distrito', 'text', true],
+    ['referencia', 'Referencia', 'text'], ['principal', 'Es la sede principal', 'check'] ] },
+  contacto: { tabla: 'contactos', titulo: 'contacto', campos: [
+    ['nombre', 'Nombre', 'text', true], ['cargo', 'Cargo', 'text'], ['telefono', 'Teléfono', 'tel'], ['email', 'Correo', 'email'] ] },
+  equipo: { tabla: 'equipos', titulo: 'equipo', campos: [
+    ['numero_serie', 'N° de serie', 'text', true], ['linea_id', 'Línea', 'cat:lineas_maquina', true], ['modelo', 'Modelo', 'text', true],
+    ['sede_id', 'Sede', 'sedes'], ['cabezal_modelo_id', 'Modelo de cabezal', 'cat:modelos_cabezal'], ['cabezal_cantidad', 'N° de cabezales', 'cant'],
+    ['fecha_instalacion', 'Fecha de instalación', 'date', false, 'Sirve para sugerir la garantía del equipo'] ] },
+};
+
+function editarRegistro(tipo, valores = {}, extra = {}) {
+  const es = ESQUEMAS[tipo];
+  const editando = !!valores.id;
+  return new Promise((res) => {
+    const campo = ([k, t, ty, req, ayuda]) => {
+      const v = valores[k];
+      const id = `r-${k}`;
+      let inp;
+      if (ty === 'check') return `<label class="check"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}>${t}</label>`;
+      if (ty.startsWith('cat:')) inp = `<select id="${id}"><option value="">${req ? 'Elige…' : 'Ninguno'}</option>${CAT.activos(ty.slice(4)).map((o) => `<option value="${o.id}" ${o.id === v ? 'selected' : ''}>${esc(o.nombre)}</option>`).join('')}</select>`;
+      else if (ty === 'sedes') inp = `<select id="${id}"><option value="">Sin sede</option>${(extra.sedes || []).map((o) => `<option value="${o.id}" ${o.id === v ? 'selected' : ''}>${esc(o.nombre)}</option>`).join('')}</select>`;
+      else if (ty === 'cant') inp = `<select id="${id}"><option value="">—</option>${[1, 2, 3, 4, 6, 8].map((n) => `<option ${n === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+      else inp = `<input id="${id}" type="${ty}" value="${esc(v ?? '')}" ${k === 'ruc' ? 'inputmode="numeric" maxlength="11"' : ''}>`;
+      return `<div class="campo" data-campo="${k}"><label for="${id}" class="${req ? 'req' : ''}">${t}</label>${inp}${ayuda ? `<span class="ayuda">${esc(ayuda)}</span>` : ''}</div>`;
+    };
+    const d = dialogo({
+      titulo: (editando ? 'Editar ' : 'Nuevo ') + es.titulo,
+      cuerpo: `<div class="pila">${es.campos.map(campo).join('')}${editando ? `<label class="check"><input type="checkbox" id="r-activo" ${valores.activo !== false ? 'checked' : ''}>Activo</label>` : ''}</div>`,
+      pie: `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn prim" data-ok>${editando ? 'Guardar cambios' : 'Crear ' + es.titulo}</button>`,
+    });
+    let r = null;
+    d.addEventListener('close', () => res(r));
+    setTimeout(() => $('input:not([type=checkbox]), select', d)?.focus(), 30);
+    $('[data-ok]', d).onclick = (e) => ocupado(e.currentTarget, 'Guardando…', async () => {
+      const fila = {}, er = {};
+      for (const [k, t, ty, req] of es.campos) {
+        const el = $(`#r-${k}`, d);
+        let v = ty === 'check' ? el.checked : el.value.trim();
+        if (ty === 'cant') v = v ? Number(v) : null;
+        if (v === '') v = null;
+        if (req && (v === null || v === '')) er[k] = `Completa ${t.toLowerCase()}.`;
+        fila[k] = v;
+      }
+      if (fila.ruc && !/^\d{11}$/.test(fila.ruc)) er.ruc = 'El RUC debe tener 11 dígitos.';
+      if (fila.razon_social) fila.razon_social = fila.razon_social.toUpperCase();
+      if (!pintarErrores(d, er)) return;
+      if (editando) fila.activo = $('#r-activo', d).checked;
+      if (valores.cliente_id) fila.cliente_id = valores.cliente_id;
+      // Solo una sede principal por cliente
+      if (tipo === 'sede' && fila.principal) {
+        await sb.from('sedes').update({ principal: false }).eq('cliente_id', fila.cliente_id).eq('principal', true).neq('id', valores.id || '00000000-0000-0000-0000-000000000000');
+      }
+      const q = editando ? sb.from(es.tabla).update(fila).eq('id', valores.id) : sb.from(es.tabla).insert(fila);
+      const { data, error } = await q.select().single();
+      if (error) {
+        const m = errMsg(error);
+        const k = /RUC/.test(m) ? 'ruc' : /serie/.test(m) ? 'numero_serie' : es.campos[0][0];
+        return pintarErrores(d, { [k]: m });
+      }
+      r = data; d.close(); toast(editando ? 'Cambios guardados' : `${es.titulo[0].toUpperCase() + es.titulo.slice(1)} creado`);
+    });
+  });
+}
+
+async function vistaAdminClientes() {
+  pintarVista(subnavAdmin('#/admin/clientes') + `
+    <div class="barra-filtros" style="grid-template-columns:minmax(0,1fr) auto">
+      <div class="campo"><label for="ac-q">Buscar</label><input id="ac-q" type="search" placeholder="Razón social o RUC"></div>
+      <button class="btn prim" id="ac-nuevo">+ Nuevo cliente</button></div>
+    <div id="ac">${cargandoVista(4)}</div>`, 'admin-clientes');
+  const { data, error } = await sb.from('clientes').select('*, sedes(count), equipos(count)').eq('empresa_id', yo.empresa_id).order('razon_social');
+  if (error) { $('#ac').innerHTML = `<div class="aviso error">${esc(errMsg(error))}</div>`; return; }
+  const pintar = () => {
+    const q = normalizar($('#ac-q').value);
+    const l = (data || []).filter((c) => !q || normalizar(c.razon_social).includes(q) || c.ruc.startsWith(q));
+    $('#ac').innerHTML = l.length ? `<div class="tabla-env"><table class="tabla"><thead><tr><th>Cliente</th><th>RUC</th><th>Soporte</th><th>Sedes</th><th>Equipos</th><th></th></tr></thead>
+      <tbody>${l.map((c) => `<tr class="clic" data-cli="${c.id}"><td><b style="font-weight:600">${esc(c.razon_social)}</b>${c.activo ? '' : ' <span class="chip">Inactivo</span>'}<div class="mute peq">${guion(c.telefono)}</div></td>
+        <td>${esc(c.ruc)}</td><td>${c.soporte_vigente ? 'Vigente' : '<span class="mute">No</span>'}</td><td>${c.sedes?.[0]?.count ?? 0}</td><td>${c.equipos?.[0]?.count ?? 0}</td>
+        <td style="text-align:right"><span class="btn mini">Abrir</span></td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="bloque vacio"><b>No hay clientes con ese texto</b></div>';
+    $$('#ac [data-cli]').forEach((tr) => tr.onclick = () => { location.hash = '#/admin/clientes/' + tr.dataset.cli; });
+  };
+  $('#ac-q').oninput = debounce(pintar, 150);
+  $('#ac-nuevo').onclick = async () => { const c = await editarRegistro('cliente'); if (c) location.hash = '#/admin/clientes/' + c.id; };
+  pintar();
+}
+
+let pestanaCli = 'sedes';
+async function vistaFichaCliente(id) {
+  pintarVista(cargandoVista(3), 'ficha');
+  const [c, s, k, e] = await Promise.all([
+    sb.from('clientes').select('*').eq('id', id).maybeSingle(),
+    sb.from('sedes').select('*').eq('cliente_id', id).order('principal', { ascending: false }).order('nombre'),
+    sb.from('contactos').select('*').eq('cliente_id', id).order('nombre'),
+    sb.from('equipos').select('*, lineas_maquina(nombre), modelos_cabezal(nombre)').eq('cliente_id', id).order('numero_serie'),
+  ]);
+  if (!c.data) { pintarVista(subnavAdmin('#/admin/clientes') + '<div class="aviso error">Cliente no encontrado.</div>', 'ficha'); return; }
+  const cli = c.data, sedes = s.data || [], contactos = k.data || [], equipos = e.data || [];
+  const sedeNom = (sid) => sedes.find((x) => x.id === sid)?.nombre || '—';
+  const tabla = {
+    sedes: () => sedes.length ? `<table class="tabla"><thead><tr><th>Sede</th><th>Dirección</th><th>Distrito</th><th></th></tr></thead><tbody>${sedes.map((x) => `<tr>
+      <td><b style="font-weight:600">${esc(x.nombre)}</b> ${x.principal ? '<span class="chip">Principal</span>' : ''}${x.activo ? '' : ' <span class="chip">Inactiva</span>'}</td><td>${esc(x.direccion)}${x.referencia ? `<div class="mute peq">${esc(x.referencia)}</div>` : ''}</td><td>${esc(x.distrito)}</td>
+      <td style="text-align:right"><button class="btn mini" data-ed="sede" data-id="${x.id}">Editar</button></td></tr>`).join('')}</tbody></table>` : '<div class="vacio"><b>Sin sedes</b>Agrega la primera dirección del cliente.</div>',
+    contactos: () => contactos.length ? `<table class="tabla"><thead><tr><th>Nombre</th><th>Cargo</th><th>Teléfono</th><th>Correo</th><th></th></tr></thead><tbody>${contactos.map((x) => `<tr>
+      <td><b style="font-weight:600">${esc(x.nombre)}</b>${x.activo ? '' : ' <span class="chip">Inactivo</span>'}</td><td>${guion(x.cargo)}</td><td>${guion(x.telefono)}</td><td>${guion(x.email)}</td>
+      <td style="text-align:right"><button class="btn mini" data-ed="contacto" data-id="${x.id}">Editar</button></td></tr>`).join('')}</tbody></table>` : '<div class="vacio"><b>Sin contactos</b></div>',
+    equipos: () => equipos.length ? `<table class="tabla"><thead><tr><th>Serie</th><th>Línea y modelo</th><th>Cabezales</th><th>Sede</th><th>Instalación</th><th></th></tr></thead><tbody>${equipos.map((x) => `<tr>
+      <td><b style="font-weight:600">${esc(x.numero_serie)}</b>${x.activo ? '' : ' <span class="chip">Inactivo</span>'}</td><td>${esc(x.lineas_maquina?.nombre)}<div class="mute peq">${esc(x.modelo)}</div></td>
+      <td>${x.cabezal_cantidad ? x.cabezal_cantidad + ' × ' : ''}${guion(x.modelos_cabezal?.nombre)}</td><td>${esc(sedeNom(x.sede_id))}</td><td>${x.fecha_instalacion ? fFecha(x.fecha_instalacion) : '—'}</td>
+      <td style="text-align:right"><button class="btn mini" data-ed="equipo" data-id="${x.id}">Editar</button></td></tr>`).join('')}</tbody></table>` : '<div class="vacio"><b>Sin equipos</b></div>',
+  };
+  pintarVista(subnavAdmin('#/admin/clientes') + `
+    <a href="#/admin/clientes" class="btn fantasma" style="margin-bottom:8px">‹ Todos los clientes</a>
+    <section class="bloque"><div class="bloque-cab"><div><h2>${esc(cli.razon_social)}</h2><div class="mute">RUC ${esc(cli.ruc)}${cli.activo ? '' : ' · Inactivo'}</div></div>
+      <button class="btn" id="fc-ed">Editar datos</button></div>
+      <dl class="datos"><div class="dato"><dt>Teléfono</dt><dd>${guion(cli.telefono)}</dd></div><div class="dato"><dt>Correo</dt><dd>${guion(cli.email)}</dd></div>
+      <div class="dato"><dt>Soporte vigente</dt><dd>${cli.soporte_vigente ? 'Sí' : 'No'}${cli.soporte_verificado_en ? `<div class="mute peq">Verificado ${fFechaHora(cli.soporte_verificado_en)}</div>` : ''}</dd></div></dl></section>
+    <section class="bloque">
+      <div class="bloque-cab" style="margin-bottom:0"><nav class="subnav" style="margin:0;border:0" role="tablist">
+        ${[['sedes', `Sedes (${sedes.length})`], ['contactos', `Contactos (${contactos.length})`], ['equipos', `Equipos (${equipos.length})`]].map(([t, n]) => `<button role="tab" data-t="${t}" aria-selected="${pestanaCli === t}">${n}</button>`).join('')}</nav>
+        <button class="btn prim mini" id="fc-add">+ Agregar</button></div>
+      <div id="fc-t" style="overflow-x:auto;border-top:1px solid var(--linea);margin:0 -20px -20px">${tabla[pestanaCli]()}</div></section>`, 'ficha');
+  const recargar = () => vistaFichaCliente(id);
+  $$('[data-t]').forEach((b) => b.onclick = () => { pestanaCli = b.dataset.t; recargar(); });
+  $('#fc-ed').onclick = async () => { if (await editarRegistro('cliente', cli)) recargar(); };
+  const tipoDe = { sedes: 'sede', contactos: 'contacto', equipos: 'equipo' };
+  $('#fc-add').onclick = async () => { if (await editarRegistro(tipoDe[pestanaCli], { cliente_id: id, principal: pestanaCli === 'sedes' && !sedes.length }, { sedes })) recargar(); };
+  $$('[data-ed]').forEach((b) => b.onclick = async () => {
+    const t = b.dataset.ed, lista = { sede: sedes, contacto: contactos, equipo: equipos }[t];
+    if (await editarRegistro(t, lista.find((x) => x.id === b.dataset.id), { sedes })) recargar();
+  });
+}
+
+// ---------------- Catálogos ----------------
+const CATALOGOS = [
+  ['canales', 'Canales', 'Por dónde llega el pedido.'], ['tipos_servicio', 'Tipos de servicio', ''], ['modalidades', 'Modalidades', 'Dónde se atiende.'],
+  ['modos_servicio', 'Modos de servicio', 'Quién paga. La sugerencia automática usa los tres nombres iniciales: no los renombres.'],
+  ['motivos_espera', 'Motivos de espera', ''], ['lineas_maquina', 'Líneas de máquina', ''], ['modelos_cabezal', 'Modelos de cabezal', ''],
+];
+let catSel = 'canales';
+async function vistaCatalogos() {
+  await cargarCatalogos();
+  const info = CATALOGOS.find((c) => c[0] === catSel);
+  const lst = CAT[catSel];
+  pintarVista(subnavAdmin('#/admin/catalogos') + `
+    <div class="opciones" id="cat-sel" style="margin-bottom:16px">${CATALOGOS.map(([t, n]) => `<button type="button" class="op" data-c="${t}" aria-pressed="${t === catSel}">${n}</button>`).join('')}</div>
+    <section class="bloque"><div class="bloque-cab"><div><h2>${info[1]}</h2>${info[2] ? `<p class="mute peq">${esc(info[2])}</p>` : ''}</div></div>
+      <div>${lst.map((x, i) => `<div class="cat-fila ${x.activo ? '' : 'inactivo'}" data-id="${x.id}">
+        <div class="ord"><button type="button" data-mov="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button type="button" data-mov="1" ${i === lst.length - 1 ? 'disabled' : ''} aria-label="Bajar">↓</button></div>
+        <input type="text" value="${esc(x.nombre)}" aria-label="Nombre">
+        <label class="interruptor"><input type="checkbox" data-act ${x.activo ? 'checked' : ''}><span class="peq">${x.activo ? 'Activo' : 'Inactivo'}</span></label><span></span>
+      </div>`).join('')}</div>
+      <form id="cat-nuevo" class="repuesto-form" style="grid-template-columns:minmax(0,1fr) auto;margin-top:16px" novalidate>
+        <div class="campo" data-campo="n"><label for="cat-n">Nuevo valor</label><input id="cat-n" type="text"></div><button class="btn prim">Agregar</button></form>
+    </section>`, 'catalogos');
+  $('#cat-sel').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) { catSel = b.dataset.c; vistaCatalogos(); } };
+  const upd = async (id, cambios, msg) => { const { error } = await sb.from(catSel).update(cambios).eq('id', id); if (error) { toast(errMsg(error), 'error'); return false; } if (msg) toast(msg); return true; };
+  $$('.cat-fila').forEach((f) => {
+    const id = f.dataset.id, x = lst.find((y) => y.id === id);
+    $('input[type=text]', f).onchange = async (e) => { const v = e.target.value.trim(); if (!v) { e.target.value = x.nombre; return; } if (await upd(id, { nombre: v }, 'Nombre actualizado')) x.nombre = v; else e.target.value = x.nombre; };
+    $('[data-act]', f).onchange = async (e) => { if (await upd(id, { activo: e.target.checked }, e.target.checked ? 'Activado' : 'Desactivado')) vistaCatalogos(); else e.target.checked = !e.target.checked; };
+    $$('[data-mov]', f).forEach((b) => b.onclick = async () => {
+      const i = lst.indexOf(x), j = i + Number(b.dataset.mov), y = lst[j];
+      if (!y) return;
+      const [oa, ob] = [x.orden, y.orden === x.orden ? x.orden + Number(b.dataset.mov) : y.orden];
+      if (await upd(x.id, { orden: ob }) && await upd(y.id, { orden: oa })) vistaCatalogos();
+    });
+  });
+  $('#cat-nuevo').onsubmit = async (e) => {
+    e.preventDefault();
+    const n = $('#cat-n').value.trim();
+    if (!pintarErrores(e.target, n ? {} : { n: 'Escribe el valor.' })) return;
+    const orden = Math.max(0, ...lst.map((x) => x.orden)) + 1;
+    const { error } = await sb.from(catSel).insert({ nombre: n, orden, empresa_id: yo.empresa_id });
+    if (error) return pintarErrores(e.target, { n: errMsg(error) });
+    toast('Valor agregado'); vistaCatalogos();
+  };
+}
+
+// ---------------- Usuarios y roles ----------------
+async function vistaUsuarios() {
+  pintarVista(subnavAdmin('#/admin/usuarios') + cargandoVista(4), 'usuarios');
+  const hoy = hoyLima();
+  const [{ data: perfiles, error }, { data: roles }] = await Promise.all([
+    sb.from('perfiles').select('id, nombre_completo, email, activo, empresa_id, usuario_roles!usuario_roles_perfil_id_fkey(id, desde, hasta, roles(id, codigo, nombre, activo))').eq('empresa_id', yo.empresa_id).order('nombre_completo'),
+    sb.from('roles').select('id, codigo, nombre, activo').order('nombre'),
+  ]);
+  if (error) { pintarVista(subnavAdmin('#/admin/usuarios') + `<div class="aviso error">${esc(errMsg(error))}</div>`, 'usuarios'); return; }
+  const vig = (a) => a.desde <= hoy && (!a.hasta || a.hasta >= hoy);
+  pintarVista(subnavAdmin('#/admin/usuarios') + `
+    <div class="aviso info" style="margin-bottom:16px">Los usuarios nuevos se crean en Supabase Studio → Authentication (necesita la clave de servicio, que nunca va en el navegador). Aquí se asignan y terminan roles.</div>
+    <div class="tabla-env" style="overflow-x:auto"><table class="tabla"><thead><tr><th>Usuario</th><th>Roles (vigencia)</th><th></th></tr></thead><tbody>
+    ${(perfiles || []).map((p) => `<tr><td><b style="font-weight:600">${esc(p.nombre_completo)}</b><div class="mute peq">${esc(p.email)}</div></td>
+      <td>${(p.usuario_roles || []).sort((a, b) => b.desde.localeCompare(a.desde)).map((a) => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+        <span class="chip" style="${vig(a) && a.roles?.activo ? 'background:var(--ok-bg);color:var(--ok)' : ''}">${esc(a.roles?.nombre)}</span>
+        <span class="peq mute">${fFecha(a.desde)} → ${a.hasta ? fFecha(a.hasta) : 'sin fin'}${!a.roles?.activo ? ' · rol inactivo' : vig(a) ? ' · vigente' : a.desde > hoy ? ' · futuro' : ' · vencido'}</span>
+        ${vig(a) && a.roles?.codigo !== 'superadmin' ? `<button class="btn mini fantasma" data-fin="${a.id}" data-desde="${a.desde}">Quitar desde hoy</button>` : ''}</div>`).join('') || '<span class="mute">Sin roles</span>'}</td>
+      <td style="text-align:right"><button class="btn mini" data-asig="${p.id}" data-nom="${esc(p.nombre_completo)}" data-emp="${p.empresa_id}">Asignar rol</button></td></tr>`).join('')}
+    </tbody></table></div>`, 'usuarios');
+  $$('[data-fin]').forEach((b) => b.onclick = async () => {
+    if (!(await confirmar('Quitar rol', 'El usuario pierde este rol a partir de hoy. El historial se conserva.', { ok: 'Quitar rol', peligro: true }))) return;
+    const q = b.dataset.desde >= hoy ? sb.from('usuario_roles').delete().eq('id', b.dataset.fin) : sb.from('usuario_roles').update({ hasta: sumarDias(hoy, -1) }).eq('id', b.dataset.fin);
+    const { error: er } = await q;
+    if (er) return toast(errMsg(er), 'error');
+    toast('Rol quitado'); vistaUsuarios();
+  });
+  $$('[data-asig]').forEach((b) => b.onclick = () => {
+    const d = dialogo({
+      titulo: 'Asignar rol a ' + b.dataset.nom,
+      cuerpo: `<div class="pila"><div class="campo" data-campo="rol"><span class="etq req">Rol</span><div class="opciones" id="as-r">${opciones((roles || []).filter((r) => r.activo && r.codigo !== 'superadmin').map((r) => ({ id: r.id, nombre: r.nombre })), null)}</div></div>
+        <div class="fila"><div class="campo" data-campo="desde"><label class="req" for="as-d">Desde</label><input type="date" id="as-d" value="${hoy}"></div>
+        <div class="campo" data-campo="hasta"><label for="as-h">Hasta</label><input type="date" id="as-h"><span class="ayuda">Vacío: sin fecha de fin.</span></div></div></div>`,
+      pie: `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn prim" data-ok>Asignar rol</button>`,
+    });
+    let rol = null;
+    $('#as-r', d).onclick = (e) => { const x = e.target.closest('.op'); if (!x) return; rol = x.dataset.id; $$('#as-r .op', d).forEach((o) => o.setAttribute('aria-pressed', o === x)); };
+    $('[data-ok]', d).onclick = (e) => ocupado(e.currentTarget, 'Asignando…', async () => {
+      const desde = $('#as-d', d).value, hasta = $('#as-h', d).value || null;
+      const er = {}; if (!rol) er.rol = 'Elige el rol.'; if (!desde) er.desde = 'Elige la fecha.'; if (hasta && hasta < desde) er.hasta = 'Debe ser igual o posterior a Desde.';
+      if (!pintarErrores(d, er)) return;
+      const { error: e2 } = await sb.from('usuario_roles').insert({ empresa_id: b.dataset.emp, perfil_id: b.dataset.asig, rol_id: rol, desde, hasta, asignado_por: yo.id });
+      if (e2) return pintarErrores(d, { rol: errMsg(e2) });
+      d.close(); toast('Rol asignado'); vistaUsuarios();
+    });
+  });
+}
+
+// =====================================================================
+// Arranque
+// =====================================================================
+(async () => {
+  const cfg = leerConfig();
+  if (!cfg || !cfg.key) return vistaConexion();
+  sb = supabase.createClient(cfg.url, cfg.key);
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) await iniciarSesion(); else vistaLogin();
+  } catch (e) { vistaLogin(errMsg(e)); }
+})();
+</script>
+</body>
+</html>

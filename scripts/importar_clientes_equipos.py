@@ -217,10 +217,14 @@ class Importador:
         for i, fila in enumerate(filas, start=1):
             errores = []
 
-            # RUC
-            ruc = fila['ruc']
-            if not validate_ruc(ruc):
-                errores.append(f"RUC invalido: '{ruc}' (debe ser 11 digitos)")
+            # Razón social (obligatoria)
+            if not fila['razon_social'] or not fila['razon_social'].strip():
+                errores.append("Razon social vacia")
+
+            # RUC: opcional (especificación v1). Si viene, 11 dígitos.
+            ruc = (fila['ruc'] or '').strip()
+            if ruc and not validate_ruc(ruc):
+                errores.append(f"RUC invalido: '{ruc}' (debe ser 11 digitos o quedar vacio)")
 
             # Numero de serie
             if not fila['numero_serie'] or not fila['numero_serie'].strip():
@@ -232,21 +236,26 @@ class Importador:
             if not linea_id:
                 errores.append(f"Linea inexistente en catalogo de la empresa: '{fila['linea']}'")
 
-            # Cabezal
-            cabezal_norm = normalize_text(fila['cabezal_modelo'])
-            cabezal_id = cabezales_dict.get(cabezal_norm)
-            if not cabezal_id:
-                errores.append(f"Modelo de cabezal inexistente en catalogo de la empresa: '{fila['cabezal_modelo']}'")
+            # Cabezal: opcional. Si viene, debe existir en el catálogo.
+            cabezal_id = None
+            if (fila['cabezal_modelo'] or '').strip():
+                cabezal_id = cabezales_dict.get(normalize_text(fila['cabezal_modelo']))
+                if not cabezal_id:
+                    errores.append(f"Modelo de cabezal inexistente en catalogo de la empresa: '{fila['cabezal_modelo']}'")
 
-            # Cantidad de cabezales
-            cant = parse_int(fila['cabezal_cantidad'])
-            if cant is None or cant not in VALID_CABEZAL_CANTIDADES:
-                errores.append(f"Cantidad de cabezales invalida: '{fila['cabezal_cantidad']}' (valores permitidos: {sorted(VALID_CABEZAL_CANTIDADES)})")
+            # Cantidad de cabezales: opcional. Si viene, 1, 2, 3, 4, 6 u 8.
+            cant = None
+            if (fila['cabezal_cantidad'] or '').strip():
+                cant = parse_int(fila['cabezal_cantidad'])
+                if cant is None or cant not in VALID_CABEZAL_CANTIDADES:
+                    errores.append(f"Cantidad de cabezales invalida: '{fila['cabezal_cantidad']}' (valores permitidos: {sorted(VALID_CABEZAL_CANTIDADES)})")
 
-            # Fecha
-            fecha = parse_date(fila['fecha_instalacion'])
-            if fecha is None:
-                errores.append(f"Fecha de instalacion invalida: '{fila['fecha_instalacion']}' (formatos: YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY)")
+            # Fecha de instalación: opcional (sin ella no se sugiere Garantía del equipo).
+            fecha = None
+            if (fila['fecha_instalacion'] or '').strip():
+                fecha = parse_date(fila['fecha_instalacion'])
+                if fecha is None:
+                    errores.append(f"Fecha de instalacion invalida: '{fila['fecha_instalacion']}' (formatos: YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY)")
 
             # Soporte vigente (solo aviso, no bloquea)
             soporte = parse_bool(fila['soporte_vigente'])
@@ -280,20 +289,46 @@ class Importador:
         try:
             with self.conn.cursor(cursor_factory=RealDictCursor) as cur:
                 for fila in filas_validas:
-                    # ---- Paso 3: Cliente (upsert por empresa_id + ruc) ----
-                    cur.execute("""
-                        insert into public.clientes (empresa_id, razon_social, ruc, telefono, email, soporte_vigente)
-                        values (%s, %s, %s, %s, %s, %s)
-                        on conflict (empresa_id, ruc) do update set
-                            razon_social = excluded.razon_social,
-                            telefono = excluded.telefono,
-                            email = excluded.email,
-                            soporte_vigente = excluded.soporte_vigente,
-                            actualizado_en = now()
-                        returning id, (xmax = 0) as creado
-                    """, (self.empresa_id, fila['razon_social'], fila['ruc'], fila['telefono'],
-                          fila['email'], fila['_soporte']))
-                    cli = cur.fetchone()
+                    # ---- Paso 3: Cliente ----
+                    # Con RUC: upsert por empresa_id + ruc.
+                    # Sin RUC (es opcional): se busca por razón social entre los
+                    # clientes sin RUC de la empresa; si no existe, se crea.
+                    ruc = (fila['ruc'] or '').strip() or None
+                    if ruc:
+                        cur.execute("""
+                            insert into public.clientes (empresa_id, razon_social, ruc, telefono, email, soporte_vigente)
+                            values (%s, %s, %s, %s, %s, %s)
+                            on conflict (empresa_id, ruc) do update set
+                                razon_social = excluded.razon_social,
+                                telefono = excluded.telefono,
+                                email = excluded.email,
+                                soporte_vigente = excluded.soporte_vigente,
+                                actualizado_en = now()
+                            returning id, (xmax = 0) as creado
+                        """, (self.empresa_id, fila['razon_social'], ruc, fila['telefono'],
+                              fila['email'], fila['_soporte']))
+                        cli = cur.fetchone()
+                    else:
+                        cur.execute("""
+                            select id, false as creado from public.clientes
+                            where empresa_id = %s and ruc is null
+                              and public.normalizar_texto(razon_social) = public.normalizar_texto(%s)
+                            limit 1
+                        """, (self.empresa_id, fila['razon_social']))
+                        cli = cur.fetchone()
+                        if cli:
+                            cur.execute("""
+                                update public.clientes set telefono = %s, email = %s, soporte_vigente = %s
+                                where id = %s
+                            """, (fila['telefono'], fila['email'], fila['_soporte'], cli['id']))
+                        else:
+                            cur.execute("""
+                                insert into public.clientes (empresa_id, razon_social, telefono, email, soporte_vigente)
+                                values (%s, %s, %s, %s, %s)
+                                returning id, true as creado
+                            """, (self.empresa_id, fila['razon_social'], fila['telefono'],
+                                  fila['email'], fila['_soporte']))
+                            cli = cur.fetchone()
                     cliente_id = cli['id']
                     if cli['creado']:
                         self.stats['clientes_creados'] += 1
