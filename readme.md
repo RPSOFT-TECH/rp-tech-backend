@@ -45,7 +45,7 @@ Esas claves son **locales** y solo sirven en tu PC. No las compartas ni las uses
 | `npx supabase stop` | Apagarla |
 | `npx supabase db reset` | Borrar todo y reconstruir desde cero con migraciones y datos de prueba |
 | `npx supabase migration new nombre` | Crear una migración nueva |
-| `npx supabase test db` | Correr las pruebas de permisos |
+| `npx supabase test db` | Correr las pruebas (hazlo justo después de `db reset`: algunas cuentan los datos de prueba) |
 | `npx supabase status` | Ver direcciones y claves locales |
 
 ---
@@ -143,7 +143,8 @@ rp-tech-backend/
 │   ├── seeds/            datos de prueba
 │   └── tests/            pruebas de permisos
 ├── importacion/          plantilla CSV de clientes y equipos
-└── scripts/              script de importación
+├── scripts/              script de importación
+└── prueba/               página de prueba del backend
 ```
 
 ### Módulos de la base
@@ -151,46 +152,132 @@ rp-tech-backend/
 | Módulo | Tablas | Responsable |
 |---|---|---|
 | Acceso | empresas, roles, perfiles, usuario_roles | Adrián |
-| Catálogos | tipos_servicio, modos_servicio, modalidades, canales, lineas_maquina, modelos_cabezal, motivos_espera | Edwin |
-| Clientes | clientes, contactos, sedes, equipos | Edwin |
-| Casos | casos, correlativos_caso | Adrián |
-| Reportes | reportes, visitas, fotos, firmas, notas | Pendiente (especificación v1) |
+| Catálogos | tipos_servicio, modos_servicio, modalidades, canales, lineas_maquina, modelos_cabezal, motivos_espera, repuestos | Edwin |
+| Clientes | clientes, sedes, contactos, equipos | Edwin |
+| Casos | casos, historial_estados, correlativos | Adrián |
+| Reportes | reportes, reporte_repuestos, adjuntos, notas, posventas, envios_reporte | Adrián |
 
 ### Multiempresa
 
-- Todas las tablas llevan `empresa_id`, salvo `roles`. Un usuario solo accede a los datos de su empresa; el superadmin accede a todas.
-- En las tablas de empresa, `empresa_id` tiene como valor por defecto `empresa_actual()`, así la app no tiene que enviarlo.
-- RUC, número de serie y número de caso son únicos **por empresa**.
+- Todas las tablas llevan `empresa_id`, salvo `roles`. Cada usuario solo accede a los datos de su empresa; el superadmin, a todas.
+- `empresa_id` tiene como valor por defecto `empresa_actual()`. Contactos, sedes, equipos, casos y lo del reporte toman siempre la empresa de su cliente o de su reporte.
+- RUC (si se escribe), número de serie, número de caso y número de reporte son únicos **por empresa**.
 
 ### Roles
 
-Los roles se asignan en `usuario_roles` con fecha de inicio (`desde`) y de fin opcional (`hasta`). Solo dan acceso las asignaciones **vigentes hoy**. Un usuario puede tener varios roles. Cuando rota el Coordinador, se pone fecha de fin a la asignación anterior y se crea una nueva.
+Se asignan en `usuario_roles` con fecha de inicio (`desde`) y de fin opcional (`hasta`). Solo dan acceso las asignaciones **vigentes hoy**, y los permisos se suman. Cada asignación guarda quién la hizo (`asignado_por`) y quién la cambió (`modificado_por`).
 
 | Rol | Puede |
 |---|---|
 | superadmin | Todo, en todas las empresas |
-| gerente | Gestionar usuarios, roles y catálogos de su empresa |
-| coordinador | Registrar y programar casos, gestionar clientes y equipos |
-| tecnico | Ver sus servicios y llenar su reporte |
-| consulta | Solo lectura |
+| gerente | Consultar todo, asignar y quitar roles, configurar catálogos y parámetros, anular casos |
+| coordinador | Registrar, programar, poner en espera, posventa, cerrar y anular casos; gestionar clientes y equipos; agregar notas |
+| tecnico | Ver sus servicios, llenar y cerrar su reporte, agregar notas |
+| consulta | Solo lectura (TODO: el superadmin definirá qué ve) |
 | ventas | Nada por ahora (rol inactivo) |
 
-### Funciones de acceso (para las políticas RLS)
+### Flujo del caso
 
-| Función | Devuelve |
+El estado **solo cambia con estas funciones** (RPC). Cada cambio queda en `historial_estados` con usuario, fecha y motivo.
+
+| Función | Quién | Qué hace |
+|---|---|---|
+| `programar_visita(caso, tecnico, fecha, hora, tecnico_adjunto)` | Coordinador | Crea la visita (y su reporte). Por programar o En espera → **Programado** |
+| `reprogramar_visita(reporte, tecnico, fecha, hora, tecnico_adjunto)` | Coordinador | Cambia una visita que aún no empieza |
+| `registrar_llegada(reporte, hora)` | Técnico | Genera el N° de reporte. → **En atención** |
+| `cerrar_reporte(reporte, resultado, requerimiento, hora_salida)` | Técnico | "Guardar y cerrar". Resuelto → **Atendido**; Pendiente → **Por programar** |
+| `poner_en_espera(caso, motivo, comentario)` | Coordinador | Por programar o Programado → **En espera** (quita la visita que no empezó) |
+| `registrar_posventa(caso, resultado, comentario)` | Coordinador | Conforme → **Cerrado**; No conforme → **Por programar** |
+| `anular_caso(caso, motivo)` | Coordinador o Gerente | → **Anulado** |
+| `reabrir_caso(caso, motivo)` | Coordinador | Misma falla dentro del plazo: Cerrado → **Por programar** |
+
+Si es otra falla o venció el plazo, se registra un caso nuevo con `caso_origen_id`.
+
+### Reglas en la base
+
+- Un reporte cerrado no se modifica, para ningún rol. Solo se le agregan notas.
+- Para cerrar el reporte: llegada, procedimiento, conclusión, al menos una foto de ingreso y una de salida, y las dos firmas con nombre.
+- Notas, historial de estados y posventas solo admiten inserción.
+- Nadie cierra un caso en el que fue técnico o técnico adjunto de alguna visita.
+- Los roles vencidos no dan permisos.
+
+### Parámetros por empresa
+
+En `empresas.parametros` (JSON). El Gerente los cambia con `actualizar_parametros(empresa, cambios)` y se leen con `parametro(empresa, clave)`.
+
+| Clave | Por defecto |
 |---|---|
-| `empresa_actual()` | La empresa del usuario actual |
-| `tiene_rol('codigo')` | Si el usuario tiene ese rol vigente hoy |
-| `tiene_algun_rol()` | Si tiene al menos un rol vigente |
-| `es_superadmin()` | Si es superadmin |
-| `puede_ver_empresa(empresa_id)` | Si puede ver los datos de esa empresa |
-| `aplicar_rls_catalogo('tabla')` | Aplica los permisos estándar a un catálogo |
+| `formato_caso` | `OS-{AAAA}-{NNNNN}` |
+| `formato_reporte` | `RT-{AAAA}-{NNNNN}` |
+| `garantia_meses` | 12 |
+| `plazo_misma_falla_horas` | 24 |
+| `tarifa_no_cubierta`, `texto_conformidad`, `texto_legal` | Textos de la especificación |
+| `pdf` | Logo, dirección, teléfonos, correos y redes (vacíos) |
+
+### Vistas
+
+| Vista | Para qué |
+|---|---|
+| `casos_lista` | Lista de casos con la última visita: búsqueda (también por N° de reporte), filtros, bandejas, entrega de turno y exportación |
+| `mis_servicios` | Visitas abiertas del técnico (como técnico o adjunto) |
+| `reportes_lista` | Reportes con su caso, cliente y equipo: historial por cliente y por equipo |
+| `tecnicos` | Técnicos con rol vigente |
+
+### Archivos
+
+Bucket privado `reportes` en Storage. Cada archivo va en `<reporte_id>/<nombre>`: fotos, videos, documentos y firmas.
+
+### PDF y envío del reporte
+
+La Edge Function `reporte-pdf` (en `supabase/functions/reporte-pdf`) genera el PDF de un reporte **cerrado**, lo guarda en Storage (`<reporte_id>/reporte-<numero>.pdf`) y lo envía al cliente. La app la llama justo después de `cerrar_reporte`; el Coordinador y el Gerente pueden reenviarlo.
+
+```js
+supabase.functions.invoke('reporte-pdf', { body: { reporte_id, enviar: true, para: 'opcional@correo.com' } })
+```
+
+- **Correo:** al contacto del caso o, si no tiene, al correo del cliente. Por SMTP: en local llega a Mailpit (http://127.0.0.1:54324); en la nube, al proveedor que configures.
+- **WhatsApp:** preparado con la API de WhatsApp Cloud de Meta. Se activa con el parámetro `envio_whatsapp` y los secretos `WHATSAPP_TOKEN` y `WHATSAPP_PHONE_ID`. Meta cobra por conversación.
+- Cada envío queda en `envios_reporte` (solo inserción), con su estado: enviado, error o no configurado.
+
+**En local:** copia `supabase/functions/.env.example` como `supabase/functions/.env` y, en otra ventana (sirve las dos funciones, `reporte-pdf` y `usuarios`):
+
+```bash
+npx supabase functions serve
+```
+
+**En la nube:** `npx supabase functions deploy reporte-pdf` y `npx supabase functions deploy usuarios`, y los secretos con `npx supabase secrets set SMTP_HOST=... SMTP_PORT=465 SMTP_USER=... SMTP_PASS=... CORREO_REMITENTE="Nombre <correo>"`.
+
+### Crear usuarios
+
+La Edge Function `usuarios` crea usuarios desde la app, porque hace falta la clave de servicio, que nunca va al navegador. El superadmin crea en cualquier empresa; el Gerente, solo en la suya y sin el rol superadmin.
+
+```js
+supabase.functions.invoke('usuarios', { body: { email, nombre_completo, telefono, password, roles: [{ codigo: 'coordinador', desde: '2026-11-01', hasta: '2026-11-30' }] } })
+```
+
+Si no se envía contraseña, devuelve una temporal para entregarla al usuario.
+
+### Logo y datos de la empresa para el PDF
+
+El Gerente sube el logo al bucket privado `empresas` (`<empresa_id>/logo.png`) y guarda su ruta en el parámetro `pdf.logo`, junto con dirección, teléfonos, correos y redes.
+
+### Rol ventas
+
+Inactivo. Cuando el superadmin lo active, consulta casos, clientes y equipos (la garantía) en solo lectura.
+
+### Permisos del rol consulta
+
+El superadmin define qué ve el rol consulta en cada empresa con `definir_permisos_consulta(empresa, {"casos": true, "reportes": true, "clientes": true})`. Por defecto ve todo, siempre en solo lectura.
+
+### Historial por cliente y por equipo
+
+`casos_lista` y `reportes_lista` filtradas por `cliente_id` o `equipo_id`.
 
 ---
 
 ## Usuarios de prueba
 
-Se crean solos con `npx supabase db reset`. Todos usan la contraseña indicada en `supabase/seeds/`.
+Se crean solos con `npx supabase db reset`. Todos usan la contraseña indicada en `supabase/seeds/01_empresas_usuarios.sql`.
 
 | Correo | Empresa | Rol |
 |---|---|---|
@@ -205,6 +292,122 @@ Se crean solos con `npx supabase db reset`. Todos usan la contraseña indicada e
 | coordinador@otra.test | Otra Empresa Demo | coordinador |
 
 > Solo para desarrollo y el proyecto temporal. Nunca se usan en las cuentas oficiales.
+
+## Página de prueba
+
+`prueba/index.html` es una página de prueba del backend (no es el frontend). Usa solo la clave anon, así que todo lo que muestra lo decide la base con sus permisos.
+
+```bash
+npx serve prueba
+```
+
+Ábrela, pega la anon key que muestra `npx supabase status` y entra con un usuario de prueba.
+
+---
+
+## Importar clientes y equipos
+
+`scripts/importar_clientes_equipos.py` carga clientes y equipos desde un CSV a la base, dentro de una sola empresa.
+
+### Qué hace
+
+1. Lee el CSV y lo vuelca en la tabla de staging `importacion.carga_clientes_equipos` (la borra antes).
+2. Valida cada fila: si algo no cuadra, la marca como inválida y sigue; las filas válidas se importan igual.
+3. En una sola transacción:
+   - **clientes**: crea o actualiza por `empresa_id` + `ruc`. Si la fila no trae RUC (es opcional), busca por razón social entre los clientes sin RUC.
+   - **contactos** y **sedes**: crea o actualiza por `empresa_id` + `cliente_id` + `nombre`. Si el cliente no tiene sede principal, marca la primera como principal.
+   - **equipos**: crea o actualiza por `empresa_id` + `numero_serie`, y lo asigna a la sede de la fila.
+4. Imprime un resumen final con cuántos registros se crearon y cuántos se actualizaron.
+
+### Formato del CSV
+
+UTF-8, con los **19 encabezados en este orden exacto**:
+
+```text
+razon_social,ruc,telefono,email,soporte_vigente,contacto_nombre,contacto_cargo,contacto_telefono,contacto_email,sede_nombre,direccion,distrito,referencia,linea,modelo,numero_serie,cabezal_modelo,cabezal_cantidad,fecha_instalacion
+```
+
+Si el orden o los nombres no coinciden, el script avisa y no importa nada.
+
+Ejemplo de filas:
+
+```csv
+"Textiles Andinos S.A.C.",20123456789,999111001,andinos@rptech.test,true,"María Quispe","Jefa de Planta",999111101,mquispe@rptech.test,"Planta Principal","Av. Los Frutales 120",Ate,"Frente a la plaza",Sublimación,DTG 1000,SN-1001,Epson i3200,4,2026-02-15
+```
+
+Una plantilla lista para usar está en `importacion/plantilla.csv`.
+
+### Qué se valida
+
+| Campo | Regla |
+|---|---|
+| `razon_social` | No vacía |
+| `ruc` | Opcional. Si viene, 11 dígitos |
+| `numero_serie` | No vacío |
+| `linea` | Existe en el catálogo de la empresa (ignora mayúsculas y tildes) |
+| `cabezal_modelo` | Opcional. Si viene, existe en el catálogo de la empresa |
+| `cabezal_cantidad` | Opcional. Si viene, uno de 1, 2, 3, 4, 6 u 8 |
+| `fecha_instalacion` | Opcional (sin ella no se sugiere Garantía del equipo). Si viene, `YYYY-MM-DD`, `DD/MM/YYYY` o `DD-MM-YYYY` |
+| `soporte_vigente` | `true` o `false` |
+
+### Cómo ejecutarlo
+
+Necesitas Python 3 con `psycopg2` y la base local levantada (`npx supabase start`).
+
+```bash
+python scripts/importar_clientes_equipos.py importacion/plantilla.csv --empresa "RP Tech Demo"
+```
+
+La **empresa** se indica con `--empresa`, por nombre o por RUC:
+
+```bash
+python scripts/importar_clientes_equipos.py importacion/plantilla.csv --empresa "RP Tech Demo"
+python scripts/importar_clientes_equipos.py importacion/plantilla.csv --empresa 20100000001
+```
+
+El **DB URL** es opcional; por defecto usa la base local de Supabase (`postgresql://postgres:postgres@127.0.0.1:54322/postgres`). Para apuntar a otra base:
+
+```bash
+python scripts/importar_clientes_equipos.py importacion/plantilla.csv --empresa "RP Tech Demo" --db-url "postgresql://usuario:clave@host:5432/base"
+```
+
+### Filas inválidas
+
+No detienen la importación. Cada fila inválida aparece en el resumen con su número de fila y el motivo:
+
+```text
+--- ERRORES DETALLADOS ---
+  Fila 1:
+    - RUC invalido: '1234567890' (debe ser 11 digitos)
+```
+
+Las filas válidas del mismo archivo sí se importan.
+
+### Idempotencia y transacciones
+
+- **Idempotente**: importar dos veces el mismo CSV no crea duplicados; la segunda vez los registros salen como actualizados.
+- **Transaccional**: los pasos de clientes, contactos, sedes y equipos van en una sola transacción. Si algo falla, no queda ningún cambio a medias.
+
+### Revisar el resumen
+
+Al terminar, el script imprime un resumen con los totales y los conteos de creations y updates:
+
+```text
+=== RESUMEN DE IMPORTACION ===
+Total filas leidas:     2
+Filas validas:          2
+Filas invalidas:        0
+
+--- RESULTADOS ---
+Clientes:       0 creados, 2 actualizados
+Contactos:      0 creados, 2 actualizados
+Sedes:          0 creadas, 2 actualizadas
+Equipos:        0 creados, 2 actualizados
+
+[OK] Importacion completada sin errores de datos.
+```
+
+Si hubo filas inválidas, en lugar de `[OK]` aparece `[WARN]` con cuántas fueron.
 
 ---
 

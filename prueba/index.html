@@ -39,6 +39,7 @@
 [data-estado="en_espera"]     { --e: #8a5200; --e-bg: #fff4df; }
 [data-estado="atendido"]      { --e: #6d28d9; --e-bg: #f1eafd; }
 [data-estado="cerrado"]       { --e: #1e7a46; --e-bg: #e6f4ec; }
+[data-estado="anulado"]       { --e: #7a8394; --e-bg: #eceef2; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -219,7 +220,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .fe[aria-pressed="true"] { background: var(--tinta); border-color: var(--tinta); color: #fff; }
 .fe[aria-pressed="true"] .c { color: #9fd9ea; }
 .fe .pt { width: 8px; height: 8px; border-radius: 50%; background: var(--e, var(--texto-2)); }
-.barra-filtros { display: grid; grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(140px, 1fr)) auto; gap: 10px; margin-bottom: 16px; align-items: end; }
+.barra-filtros { display: grid; grid-template-columns: minmax(220px, 2fr) repeat(4, minmax(130px, 1fr)) auto; gap: 10px; margin-bottom: 16px; align-items: end; }
 .tabla-env { background: var(--sup); border: 1px solid var(--linea); border-radius: var(--r-l); overflow: hidden; }
 table.tabla { width: 100%; border-collapse: collapse; font-size: 15px; }
 .tabla th { text-align: left; font-size: 13px; font-weight: 600; color: var(--texto-2); padding: 10px 14px; background: #f8f9fb; border-bottom: 1px solid var(--linea); white-space: nowrap; }
@@ -346,13 +347,15 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: 15px; }
 .rep { max-width: 760px; margin: 0 auto; }
 .rep-cab { background: var(--sup); border: 1px solid var(--linea); border-radius: var(--r-l); padding: 16px; margin-bottom: 14px; }
 .rep-cab .numero { font-family: var(--fc); font-weight: 600; font-size: 26px; color: var(--tinta); }
-.pasos { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 16px; }
+.pasos { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 16px; }
 .pasos button { border: 0; background: none; padding: 0; cursor: pointer; text-align: left; min-width: 0; }
 .pasos .barra { display: block; height: 6px; border-radius: 3px; background: var(--linea); }
 .pasos .hecho .barra { background: var(--ok); }
 .pasos [aria-current="step"] .barra { background: var(--accion); }
 .pasos .nom { display: block; font-size: 12px; font-weight: 600; color: var(--texto-2); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pasos [aria-current="step"] .nom { color: var(--tinta); }
+.paso-t-movil { display: none; font-weight: 600; color: var(--tinta); margin-bottom: 8px; }
+@media (max-width: 640px) { .paso-t-movil { display: block; } .pasos .nom { display: none; } }
 .rep-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; }
 .guardado { font-size: 13px; color: var(--texto-2); min-height: 18px; }
 .llegada { text-align: center; padding: 20px 8px; }
@@ -439,7 +442,7 @@ const fHora = (t) => (t ? String(t).slice(0, 5) : '—');
 const minutos = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 const ESTADOS = {
   por_programar: 'Por programar', programado: 'Programado', en_atencion: 'En atención',
-  en_espera: 'En espera', atendido: 'Atendido', cerrado: 'Cerrado',
+  en_espera: 'En espera', atendido: 'Atendido', cerrado: 'Cerrado', anulado: 'Anulado',
 };
 const badge = (e) => `<span class="estado" data-estado="${esc(e)}">${esc(ESTADOS[e] || e)}</span>`;
 const ROLES = { superadmin: 'Superadmin', gerente: 'Gerente', coordinador: 'Coordinador', tecnico: 'Técnico', consulta: 'Consulta', ventas: 'Ventas' };
@@ -462,12 +465,16 @@ function errMsg(e) {
   if (!e) return 'Ocurrió un error';
   const m = e.message || String(e);
   if (e.code === '42501' || /row-level security|permission denied/i.test(m)) {
-    return /^[A-ZÁÉÍÓÚ]/.test(m) && !/row-level|permission/i.test(m) ? m : 'No tienes permiso para hacer esto con tu rol actual.';
+    return /row-level|permission denied/i.test(m) ? 'No tienes permiso para hacer esto con tu rol actual.' : m;
   }
   if (e.code === '23505') {
     if (/ruc/i.test(m)) return 'Ya existe un cliente con ese RUC en tu empresa.';
     if (/numero_serie/i.test(m)) return 'Ya existe un equipo con ese número de serie en tu empresa.';
-    if (/sedes_una_principal/i.test(m)) return 'El cliente ya tiene una sede principal.';
+    if (/principal/i.test(m)) return 'El cliente ya tiene una sede principal.';
+    if (/contactos_empresa_id_cliente_id_nombre/i.test(m)) return 'El cliente ya tiene un contacto con ese nombre.';
+    if (/sedes_empresa_id_cliente_id_nombre/i.test(m)) return 'El cliente ya tiene una sede con ese nombre.';
+    if (/codigo/i.test(m)) return 'Ya existe un repuesto con ese código.';
+    if (/descripcion/i.test(m)) return 'Ya existe un repuesto con esa descripción.';
     if (/nombre/i.test(m)) return 'Ya existe un valor con ese nombre.';
     return 'Ese registro ya existe.';
   }
@@ -477,6 +484,7 @@ function errMsg(e) {
     if (/motivo_cambio_modo/i.test(m)) return 'Escribe el motivo del cambio de modo de servicio.';
     if (/cabezal_cantidad/i.test(m)) return 'La cantidad de cabezales debe ser 1, 2, 3, 4, 6 u 8.';
     if (/usuario_roles_fechas/i.test(m)) return 'La fecha de fin no puede ser anterior a la de inicio.';
+    if (/voltaje/i.test(m)) return 'Revisa los voltajes: deben estar entre 0 y 1000.';
     return 'Hay un dato que no cumple las reglas: revisa el formulario.';
   }
   if (/Failed to fetch|NetworkError/i.test(m)) return 'No hay conexión con Supabase. ¿Está corriendo `npx supabase start`?';
@@ -619,7 +627,7 @@ let sb = null;
 let yo = null;          // { id, email, nombre, roles, empresa_id, empresa }
 let CAT = null;         // catálogos de la empresa
 let casosCache = [];
-let filtros = { estado: '', q: '', tecnico: '', desde: '', hasta: '' };
+let filtros = { estado: '', q: '', tecnico: '', modalidad: '', desde: '', hasta: '' };
 const tiene = (...r) => !!yo && r.some((x) => yo.roles.includes(x));
 const esOficina = () => tiene('superadmin', 'gerente', 'coordinador', 'consulta');
 const puedeCoordinar = () => tiene('superadmin', 'coordinador');
@@ -722,11 +730,14 @@ async function iniciarSesion() {
   }
   const hoy = hoyLima();
   const [{ data: perfil }, { data: asign }] = await Promise.all([
-    sb.from('perfiles').select('nombre_completo, empresa_id, empresas(nombre)').eq('id', user.id).maybeSingle(),
+    sb.from('perfiles').select('nombre_completo, empresa_id, empresas(nombre, parametros)').eq('id', user.id).maybeSingle(),
     sb.from('usuario_roles').select('desde, hasta, roles(codigo, activo)').eq('perfil_id', user.id),
   ]);
   const roles = [...new Set((asign || []).filter((a) => a.roles?.activo && a.desde <= hoy && (!a.hasta || a.hasta >= hoy)).map((a) => a.roles.codigo))];
-  yo = { id: user.id, email: user.email, nombre: perfil?.nombre_completo || user.email, roles, empresa_id: perfil?.empresa_id, empresa: perfil?.empresas?.nombre || '' };
+  yo = {
+    id: user.id, email: user.email, nombre: perfil?.nombre_completo || user.email, roles,
+    empresa_id: perfil?.empresa_id, empresa: perfil?.empresas?.nombre || '', parametros: perfil?.empresas?.parametros || {},
+  };
   if (!roles.length) return vistaSinAcceso();
   await cargarCatalogos();
   pintarApp();
@@ -751,9 +762,13 @@ async function salir() {
 
 async function cargarCatalogos() {
   const tablas = ['canales', 'tipos_servicio', 'modalidades', 'modos_servicio', 'motivos_espera', 'lineas_maquina', 'modelos_cabezal'];
-  const r = await Promise.all(tablas.map((t) => sb.from(t).select('id, nombre, orden, activo, empresa_id').eq('empresa_id', yo.empresa_id).order('orden')));
+  const [r, rep] = await Promise.all([
+    Promise.all(tablas.map((t) => sb.from(t).select('id, nombre, orden, activo, empresa_id').eq('empresa_id', yo.empresa_id).order('orden'))),
+    sb.from('repuestos').select('id, codigo, descripcion, consumible, activo').eq('empresa_id', yo.empresa_id).order('descripcion'),
+  ]);
   CAT = {};
   tablas.forEach((t, i) => { CAT[t] = r[i].data || []; });
+  CAT.repuestos = rep.data || [];
   CAT.activos = (t) => CAT[t].filter((x) => x.activo);
   CAT.nombre = (t, id) => CAT[t].find((x) => x.id === id)?.nombre || '';
 }
@@ -803,14 +818,16 @@ function marcarMenu() {
 
 const RUTAS = [
   [/^#\/casos(?:\/([\w-]+))?$/, (id) => vistaCasos(id), esOficina],
-  [/^#\/nuevo$/, () => vistaNuevo(), puedeCoordinar],
+  [/^#\/nuevo(?:\?origen=([\w-]+))?$/, (origen) => vistaNuevo(origen), puedeCoordinar],
   [/^#\/agenda$/, () => vistaAgenda(), esOficina],
   [/^#\/servicios$/, () => vistaServicios(), () => tiene('tecnico')],
   [/^#\/reporte\/([\w-]+)$/, (id) => vistaReporte(id), () => tiene('tecnico', 'superadmin', 'gerente', 'coordinador', 'consulta')],
   [/^#\/admin\/clientes$/, () => vistaAdminClientes(), puedeClientes],
   [/^#\/admin\/clientes\/([\w-]+)$/, (id) => vistaFichaCliente(id), puedeClientes],
   [/^#\/admin\/catalogos$/, () => vistaCatalogos(), esGerente],
+  [/^#\/admin\/parametros$/, () => vistaParametros(), esGerente],
   [/^#\/admin\/usuarios$/, () => vistaUsuarios(), esGerente],
+  [/^#\/admin\/consulta$/, () => vistaPermisosConsulta(), () => tiene('superadmin')],
 ];
 let vistaActual = '';
 function enrutar() {
@@ -849,12 +866,16 @@ async function vistaCasos(id) {
     pintarVista(`
       <div class="cabecera">
         <div><h1>Casos</h1><p class="sub" id="c-sub">Cargando…</p></div>
-        ${puedeCoordinar() ? '<a class="btn prim" href="#/nuevo">' + IC.nuevo.replace('<svg', '<svg width="18" height="18"') + 'Nuevo caso</a>' : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn" id="c-exportar">Exportar a Excel</button>
+          ${puedeCoordinar() ? '<a class="btn prim" href="#/nuevo">' + IC.nuevo.replace('<svg', '<svg width="18" height="18"') + 'Nuevo caso</a>' : ''}
+        </div>
       </div>
       <div class="filtros-estado" id="f-estados" role="group" aria-label="Filtrar por estado"></div>
       <div class="barra-filtros">
-        <div class="campo bf-q"><label for="f-q">Buscar</label><input id="f-q" type="search" placeholder="N° de caso, cliente, RUC o serie" value="${esc(filtros.q)}"></div>
+        <div class="campo bf-q"><label for="f-q">Buscar</label><input id="f-q" type="search" placeholder="N° de caso o de reporte, cliente, RUC o serie" value="${esc(filtros.q)}"></div>
         <div class="campo"><label for="f-tec">Técnico</label><select id="f-tec"><option value="">Todos</option></select></div>
+        <div class="campo"><label for="f-mod">Modalidad</label><select id="f-mod"><option value="">Todas</option>${CAT.modalidades.map((m) => `<option value="${m.id}">${esc(m.nombre)}</option>`).join('')}</select></div>
         <div class="campo"><label for="f-desde">Desde</label><input id="f-desde" type="date" value="${esc(filtros.desde)}"></div>
         <div class="campo"><label for="f-hasta">Hasta</label><input id="f-hasta" type="date" value="${esc(filtros.hasta)}"></div>
         <button type="button" class="btn fantasma" id="f-limpiar">Limpiar</button>
@@ -862,17 +883,40 @@ async function vistaCasos(id) {
       <div id="lista-casos">${cargandoVista()}</div>`, 'casos');
     $('#f-q').addEventListener('input', debounce(() => { filtros.q = $('#f-q').value; pintarListaCasos(); }, 200));
     $('#f-tec').onchange = () => { filtros.tecnico = $('#f-tec').value; pintarListaCasos(); };
+    $('#f-mod').onchange = () => { filtros.modalidad = $('#f-mod').value; pintarListaCasos(); };
     $('#f-desde').onchange = () => { filtros.desde = $('#f-desde').value; pintarListaCasos(); };
     $('#f-hasta').onchange = () => { filtros.hasta = $('#f-hasta').value; pintarListaCasos(); };
-    $('#f-limpiar').onclick = () => { filtros = { estado: '', q: '', tecnico: '', desde: '', hasta: '' }; $('#f-q').value = ''; $('#f-tec').value = ''; $('#f-desde').value = ''; $('#f-hasta').value = ''; pintarListaCasos(); };
+    $('#f-limpiar').onclick = () => { filtros = { estado: '', q: '', tecnico: '', modalidad: '', desde: '', hasta: '' }; ['#f-q', '#f-tec', '#f-mod', '#f-desde', '#f-hasta'].forEach((s) => { $(s).value = ''; }); pintarListaCasos(); };
     $('#f-estados').onclick = (e) => { const b = e.target.closest('[data-e]'); if (!b) return; filtros.estado = filtros.estado === b.dataset.e ? '' : b.dataset.e; pintarListaCasos(); };
     $('#lista-casos').onclick = (e) => { const f = e.target.closest('[data-caso]'); if (f) location.hash = '#/casos/' + f.dataset.caso; };
+    $('#c-exportar').onclick = exportarCasos;
+    $('#f-mod').value = filtros.modalidad || '';
     await cargarCasos();
     const { data: tecs } = await sb.from('tecnicos').select('id, nombre_completo').order('nombre_completo');
     $('#f-tec').insertAdjacentHTML('beforeend', (tecs || []).map((t) => `<option value="${t.id}">${esc(t.nombre_completo)}</option>`).join(''));
     $('#f-tec').value = filtros.tecnico;
   }
   if (id) abrirPanel(id); else cerrarPanel();
+}
+
+// Exporta la lista filtrada a un CSV que Excel abre directamente.
+function exportarCasos() {
+  const lst = filtrarCasos();
+  if (!lst.length) return toast('No hay casos para exportar con estos filtros', 'error');
+  const cols = [['N° de caso', 'numero'], ['Registro', (c) => fFechaHora(c.creado_en)], ['Estado', (c) => ESTADOS[c.estado]], ['Canal', 'canal'],
+    ['Cliente', 'cliente'], ['RUC', 'ruc'], ['Sede', 'sede'], ['Distrito', 'distrito'], ['Serie', 'numero_serie'], ['Modelo', 'equipo_modelo'],
+    ['Tipo de servicio', 'tipo_servicio'], ['Modalidad', 'modalidad'], ['Modo de servicio', 'modo_servicio'], ['Técnico', 'tecnico'],
+    ['Técnico adjunto', 'tecnico_adjunto'], ['Fecha visita', 'fecha_programada'], ['Hora visita', (c) => c.hora_programada ? fHora(c.hora_programada) : ''],
+    ['Visitas', 'visitas'], ['Reportes', 'reportes_numeros'], ['Motivo de espera', 'motivo_espera'], ['Motivo de anulación', 'motivo_anulacion']];
+  const celda = (v) => { const s = String(v ?? ''); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const filas = [cols.map(([t]) => t).join(';'), ...lst.map((c) => cols.map(([, k]) => celda(typeof k === 'function' ? k(c) : c[k])).join(';'))];
+  const blob = new Blob(['﻿' + filas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `casos-${hoyLima()}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(`${lst.length} casos exportados`);
 }
 
 async function cargarCasos() {
@@ -885,12 +929,14 @@ async function cargarCasos() {
 function filtrarCasos() {
   const q = normalizar(filtros.q);
   return casosCache.filter((c) => {
-    if (filtros.estado && c.estado !== filtros.estado) return false;
+    if (filtros.estado === 'abiertos') { if (['cerrado', 'anulado'].includes(c.estado)) return false; }
+    else if (filtros.estado && c.estado !== filtros.estado) return false;
     if (filtros.tecnico && c.tecnico_id !== filtros.tecnico) return false;
+    if (filtros.modalidad && c.modalidad_id !== filtros.modalidad) return false;
     const f = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(c.creado_en));
     if (filtros.desde && f < filtros.desde) return false;
     if (filtros.hasta && f > filtros.hasta) return false;
-    if (q && ![c.numero, c.cliente, c.ruc, c.numero_serie].some((x) => normalizar(x).includes(q))) return false;
+    if (q && ![c.numero, c.cliente, c.ruc, c.numero_serie, c.reportes_numeros].some((x) => normalizar(x).includes(q))) return false;
     return true;
   });
 }
@@ -899,10 +945,12 @@ function pintarListaCasos() {
   if (!$('#lista-casos')) return;
   const cuenta = {};
   casosCache.forEach((c) => { cuenta[c.estado] = (cuenta[c.estado] || 0) + 1; });
-  $('#f-estados').innerHTML = `<button type="button" class="fe" data-e="" aria-pressed="${!filtros.estado}">Todos <span class="c">${casosCache.length}</span></button>` +
-    Object.keys(ESTADOS).map((e) => `<button type="button" class="fe" data-e="${e}" data-estado="${e}" aria-pressed="${filtros.estado === e}"><span class="pt"></span>${ESTADOS[e]} <span class="c">${cuenta[e] || 0}</span></button>`).join('');
+  const abiertos = casosCache.filter((c) => !['cerrado', 'anulado'].includes(c.estado)).length;
+  const chip = (e, t, n, est) => `<button type="button" class="fe" data-e="${e}" ${est ? `data-estado="${est}"` : ''} aria-pressed="${filtros.estado === e}">${est ? '<span class="pt"></span>' : ''}${t} <span class="c">${n}</span></button>`;
+  $('#f-estados').innerHTML = chip('', 'Todos', casosCache.length) + chip('abiertos', 'Entrega de turno', abiertos) +
+    Object.keys(ESTADOS).map((e) => chip(e, e === 'atendido' ? 'Pendientes de posventa' : ESTADOS[e], cuenta[e] || 0, e)).join('');
   const lst = filtrarCasos();
-  const hayFiltro = filtros.estado || filtros.q || filtros.tecnico || filtros.desde || filtros.hasta;
+  const hayFiltro = filtros.estado || filtros.q || filtros.tecnico || filtros.modalidad || filtros.desde || filtros.hasta;
   $('#f-limpiar').classList.toggle('oculto', !hayFiltro);
   $('#c-sub').textContent = hayFiltro ? `${lst.length} de ${casosCache.length} casos` : `${casosCache.length} casos de ${yo.empresa}`;
   if (!casosCache.length) {
@@ -914,23 +962,23 @@ function pintarListaCasos() {
     $('#lista-casos').innerHTML = `<div class="bloque vacio"><b>No hay casos con estos filtros</b>Prueba con otro texto o quita algún filtro.</div>`;
     return;
   }
-  const visita = (c) => c.tecnico ? `${esc(c.tecnico)}<div class="mute peq">${fFecha(c.fecha_programada, { day: 'numeric', month: 'short' })} · ${fHora(c.hora_programada)}</div>` : '<span class="mute">Sin asignar</span>';
+  const visita = (c) => c.tecnico ? `${esc(c.tecnico)}${c.tecnico_adjunto ? `<div class="mute peq">+ ${esc(c.tecnico_adjunto)}</div>` : ''}<div class="mute peq">${fFecha(c.fecha_programada, { day: 'numeric', month: 'short' })} · ${fHora(c.hora_programada)}</div>` : '<span class="mute">Sin asignar</span>';
   $('#lista-casos').innerHTML = `
     <div class="tabla-env lista-casos"><table class="tabla">
       <thead><tr><th>N° de caso</th><th>Registro</th><th>Cliente</th><th>Equipo</th><th>Servicio</th><th>Técnico</th><th>Estado</th></tr></thead>
       <tbody>${lst.map((c) => `<tr class="clic" data-caso="${c.id}" data-estado="${c.estado}" tabindex="0">
-        <td class="n reg-barra">${esc(c.numero)}</td>
+        <td class="n reg-barra">${esc(c.numero)}${c.reaperturas ? '<div class="mute peq" style="font-family:var(--f);font-weight:500">Reabierto</div>' : ''}</td>
         <td>${fFechaHora(c.creado_en).split(' ')[0]}<div class="mute peq">${fHoraTs(c.creado_en)} · ${esc(c.canal)}</div></td>
         <td><b style="font-weight:600">${esc(c.cliente)}</b><div class="mute peq">${esc(c.sede)} · ${esc(c.distrito)}</div></td>
         <td>${esc(c.numero_serie)}<div class="mute peq">${esc(c.equipo_modelo)}</div></td>
-        <td>${esc(c.tipo_servicio)}<div class="mute peq">${esc(c.modo_servicio)}</div></td>
+        <td>${esc(c.tipo_servicio)}<div class="mute peq">${esc(c.modalidad)} · ${esc(c.modo_servicio)}</div></td>
         <td>${visita(c)}</td>
-        <td>${badge(c.estado)}${c.motivo_espera ? `<div class="mute peq" style="margin-top:4px">${esc(c.motivo_espera)}</div>` : ''}</td>
+        <td>${badge(c.estado)}${c.motivo_espera && c.estado === 'en_espera' ? `<div class="mute peq" style="margin-top:4px">${esc(c.motivo_espera)}</div>` : ''}</td>
       </tr>`).join('')}</tbody></table></div>
     <div class="tarjetas">${lst.map((c) => `<button type="button" class="tc" data-caso="${c.id}" data-estado="${c.estado}">
         <div class="top"><span class="n">${esc(c.numero)}</span>${badge(c.estado)}</div>
         <div class="cli">${esc(c.cliente)}</div>
-        <div class="met">${esc(c.tipo_servicio)} · ${esc(c.modo_servicio)} · Serie ${esc(c.numero_serie)}</div>
+        <div class="met">${esc(c.tipo_servicio)} · ${esc(c.modalidad)} · Serie ${esc(c.numero_serie)}</div>
         <div class="met">${c.tecnico ? `${esc(c.tecnico)} · ${fFecha(c.fecha_programada, { day: 'numeric', month: 'short' })} ${fHora(c.hora_programada)}` : 'Sin técnico asignado'}</div>
       </button>`).join('')}</div>`;
   $$('#lista-casos tr.clic').forEach((tr) => tr.onkeydown = (e) => { if (e.key === 'Enter') location.hash = '#/casos/' + tr.dataset.caso; });
@@ -959,23 +1007,29 @@ async function abrirPanel(id) {
   await pintarDetalle(id);
 }
 
+const SEL_VISITA = `*, tecnico:perfiles!reportes_tecnico_id_fkey(nombre_completo), adjunto:perfiles!reportes_tecnico_adjunto_id_fkey(nombre_completo),
+  reporte_repuestos(*), adjuntos(*), notas(*, autor:perfiles!notas_autor_id_fkey(nombre_completo)), envios_reporte(*)`;
+
 async function datosCaso(id) {
-  const [c, vis, ev] = await Promise.all([
+  const [c, vis, ev, pv] = await Promise.all([
     sb.from('casos').select(`*, canales(nombre), clientes(razon_social, ruc, telefono, soporte_vigente, soporte_verificado_en),
       sedes(nombre, direccion, distrito, referencia), contactos(nombre, cargo, telefono, email),
       equipos(numero_serie, modelo, cabezal_cantidad, fecha_instalacion, lineas_maquina(nombre), modelos_cabezal(nombre)),
       tipos_servicio(nombre), modalidades(nombre), modo:modos_servicio!casos_modo_servicio_id_fkey(nombre),
       sugerido:modos_servicio!casos_modo_sugerido_id_fkey(nombre), motivos_espera(nombre)`).eq('id', id).maybeSingle(),
-    sb.from('reportes').select(`*, tecnico:perfiles!reportes_tecnico_id_fkey(nombre_completo), reporte_repuestos(*), reporte_fotos(*),
-      reporte_notas(*, autor:perfiles!reporte_notas_autor_id_fkey(nombre_completo))`).eq('caso_id', id).order('numero_visita'),
-    sb.from('casos_eventos').select('*, quien:perfiles!casos_eventos_por_fkey(nombre_completo)').eq('caso_id', id).order('en'),
+    sb.from('reportes').select(SEL_VISITA).eq('caso_id', id).order('numero_visita'),
+    sb.from('historial_estados').select('*, quien:perfiles!historial_estados_usuario_id_fkey(nombre_completo)').eq('caso_id', id).order('fecha'),
+    sb.from('posventas').select('*, quien:perfiles!posventas_realizado_por_fkey(nombre_completo)').eq('caso_id', id).order('fecha'),
   ]);
-  return { caso: c.data, error: c.error || vis.error, visitas: vis.data || [], eventos: ev.data || [] };
+  let plazo = false;
+  if (c.data?.caso_origen_id) c.data.origen = (await sb.from('casos').select('id, numero').eq('id', c.data.caso_origen_id).maybeSingle()).data;
+  if (c.data?.estado === 'cerrado') plazo = (await sb.rpc('dentro_plazo_misma_falla', { p_caso: id })).data === true;
+  return { caso: c.data, error: c.error || vis.error, visitas: vis.data || [], eventos: ev.data || [], posventas: pv.data || [], plazo };
 }
 
 async function pintarDetalle(id) {
   const p = $('#panel');
-  const { caso: c, visitas, eventos, error } = await datosCaso(id);
+  const { caso: c, visitas, eventos, posventas, plazo, error } = await datosCaso(id);
   if (!$('#panel')) return;
   if (error || !c) {
     p.innerHTML = `<div class="panel-cab"><div class="fila-1"><h2>Caso no encontrado</h2><button class="btn fantasma" data-cerrar-panel>Cerrar</button></div></div>
@@ -983,27 +1037,39 @@ async function pintarDetalle(id) {
     $('[data-cerrar-panel]', p).onclick = () => { location.hash = '#/casos'; };
     return;
   }
-  const abierta = visitas.find((v) => !v.cerrado_en);
+  const abierta = visitas.find((v) => !v.cerrado);
+  const sinIniciar = abierta && !abierta.hora_llegada;
+  const coord = puedeCoordinar();
+  const anula = coord || tiene('gerente');
+  const fueTecnico = visitas.some((v) => v.tecnico_id === yo.id || v.tecnico_adjunto_id === yo.id);
   const acc = [];
-  if (puedeCoordinar() && c.estado !== 'cerrado') {
-    if (!abierta && ['por_programar', 'en_espera', 'en_atencion'].includes(c.estado)) acc.push(`<button class="btn prim" data-acc="programar">Programar visita ${visitas.length ? visitas.length + 1 : ''}</button>`);
-    if (!abierta && ['programado', 'en_atencion'].includes(c.estado)) acc.push('<button class="btn" data-acc="espera">Poner en espera</button>');
-    if (c.estado === 'atendido' && c.posventa_conforme !== true) acc.push('<button class="btn prim" data-acc="posventa">Registrar posventa</button>');
-    if (c.estado === 'atendido' && c.posventa_conforme === true) acc.push('<button class="btn prim" data-acc="cerrar">Cerrar caso</button>');
-  }
+  if (coord && ['por_programar', 'en_espera'].includes(c.estado) && !abierta) acc.push(`<button class="btn prim" data-acc="programar">Programar visita ${visitas.length + 1}</button>`);
+  if (coord && sinIniciar) acc.push('<button class="btn" data-acc="reprogramar">Reprogramar visita</button>');
+  if (coord && (c.estado === 'por_programar' || (c.estado === 'programado' && sinIniciar))) acc.push('<button class="btn" data-acc="espera">Poner en espera</button>');
+  if ((coord || tiene('gerente')) && c.estado === 'atendido') acc.push('<button class="btn prim" data-acc="posventa">Registrar posventa</button>');
+  if (coord && c.estado === 'cerrado' && plazo) acc.push('<button class="btn" data-acc="reabrir">Reabrir por misma falla</button>');
+  if (coord && c.estado === 'cerrado') acc.push(`<a class="btn" href="#/nuevo?origen=${c.id}">Nuevo caso vinculado</a>`);
+  if (anula && !['cerrado', 'anulado'].includes(c.estado) && !(abierta && abierta.hora_llegada)) acc.push('<button class="btn peligro" data-acc="anular">Anular</button>');
+
   let guia = '';
-  if (abierta) guia = `<div class="aviso info" style="margin-top:12px">Visita ${abierta.numero_visita} asignada a ${esc(abierta.tecnico?.nombre_completo)} para el ${fFecha(abierta.fecha_programada)} a las ${fHora(abierta.hora_programada)}. ${abierta.hora_ingreso ? 'El técnico ya llegó; espera a que cierre su reporte.' : 'Espera a que el técnico registre su llegada.'}</div>`;
-  else if (c.estado === 'atendido' && c.posventa_conforme === false) guia = `<div class="aviso" style="margin-top:12px">El cliente no quedó conforme en la posventa. Vuelve a llamar y registra la posventa otra vez cuando esté conforme.</div>`;
-  else if (c.estado === 'en_atencion' && !abierta && visitas.length) guia = `<div class="aviso" style="margin-top:12px">La última visita quedó Pendiente. Pon el caso en espera o programa la siguiente visita.</div>`;
+  if (abierta) guia = `<div class="aviso info" style="margin-top:12px">Visita ${abierta.numero_visita} con ${esc(abierta.tecnico?.nombre_completo)}${abierta.adjunto ? ` y ${esc(abierta.adjunto.nombre_completo)} (adjunto)` : ''} para el ${fFecha(abierta.fecha_programada)} a las ${fHora(abierta.hora_programada)}. ${abierta.hora_llegada ? 'El técnico ya llegó; espera a que cierre su reporte.' : 'Espera a que el técnico registre su llegada.'}</div>`;
+  else if (c.estado === 'por_programar' && visitas.length) {
+    const u = visitas[visitas.length - 1];
+    guia = u.resultado === 'pendiente' ? `<div class="aviso" style="margin-top:12px">La visita ${u.numero_visita} quedó Pendiente. Se requiere: <b>${esc(u.requerimiento)}</b>. Ponlo en espera o programa la siguiente visita.</div>`
+      : posventas.length && posventas[posventas.length - 1].resultado === 'no_conforme' ? '<div class="aviso" style="margin-top:12px">El cliente no quedó conforme en la posventa: programa una nueva visita.</div>' : '';
+  } else if (c.estado === 'atendido' && fueTecnico) guia = '<div class="aviso" style="margin-top:12px">Fuiste técnico en este caso: la posventa con cierre la registra otro Coordinador o el Gerente.</div>';
+  else if (c.estado === 'atendido') guia = '<div class="aviso info" style="margin-top:12px">Llama al cliente: si está conforme, el caso se cierra.</div>';
+  else if (c.estado === 'cerrado') guia = plazo ? `<div class="aviso info" style="margin-top:12px">Dentro del plazo de misma falla (${esc(yo.parametros.plazo_misma_falla_horas ?? 24)} h desde el cierre): si el cliente llama por la misma falla, reabre este caso sin costo.</div>` : '';
+  else if (c.estado === 'anulado') guia = `<div class="aviso" style="margin-top:12px">Anulado el ${fFechaHora(c.anulado_en)}: ${esc(c.motivo_anulacion)}</div>`;
 
   const e = c.equipos || {};
-  p.dataset.estado = c.estado;
   p.innerHTML = `
     <div class="panel-cab" data-estado="${c.estado}">
       <div class="fila-1"><span class="numero">${esc(c.numero)}</span><button class="btn fantasma" data-cerrar-panel aria-label="Cerrar detalle">Cerrar</button></div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">${badge(c.estado)}
-        <span class="mute peq">Registrado el ${fFechaHora(c.creado_en)} · por ${esc(c.canales?.nombre)}</span></div>
-      ${c.motivos_espera ? `<div class="peq" style="margin-top:6px">En espera por: <b>${esc(c.motivos_espera.nombre)}</b></div>` : ''}
+        <span class="mute peq">Registrado el ${fFechaHora(c.creado_en)} · por ${esc(c.canales?.nombre)}${c.reaperturas ? ` · reabierto ${c.reaperturas} ${c.reaperturas === 1 ? 'vez' : 'veces'}` : ''}</span></div>
+      ${c.origen ? `<div class="peq" style="margin-top:6px">Vinculado al caso <a href="#/casos/${c.origen.id}">${esc(c.origen.numero)}</a></div>` : ''}
+      ${c.motivos_espera && c.estado === 'en_espera' ? `<div class="peq" style="margin-top:6px">En espera por: <b>${esc(c.motivos_espera.nombre)}</b></div>` : ''}
       ${acc.length ? `<div class="acciones-caso">${acc.join('')}</div>` : ''}
       ${guia}
     </div>
@@ -1011,7 +1077,7 @@ async function pintarDetalle(id) {
       <h3 class="seccion-t">Cliente</h3>
       <div class="tarjeta-datos"><dl class="datos">
         <div class="dato" style="grid-column:1/-1"><dt>Empresa</dt><dd>${esc(c.clientes?.razon_social)}</dd></div>
-        <div class="dato"><dt>RUC</dt><dd>${esc(c.clientes?.ruc)}</dd></div>
+        <div class="dato"><dt>RUC</dt><dd>${guion(c.clientes?.ruc)}</dd></div>
         <div class="dato"><dt>Soporte vigente</dt><dd>${c.clientes?.soporte_vigente ? 'Sí' : 'No'}</dd></div>
         <div class="dato"><dt>Contacto</dt><dd>${esc(c.contactos?.nombre)}${c.contactos?.cargo ? `<div class="mute peq">${esc(c.contactos.cargo)}</div>` : ''}</dd></div>
         <div class="dato"><dt>Teléfono del caso</dt><dd><a href="tel:${esc(c.telefono)}">${esc(c.telefono)}</a></dd></div>
@@ -1037,72 +1103,151 @@ async function pintarDetalle(id) {
         <div class="dato"><dt>Tipo de servicio</dt><dd>${esc(c.tipos_servicio?.nombre)}</dd></div>
         <div class="dato"><dt>Modalidad</dt><dd>${esc(c.modalidades?.nombre)}</dd></div>
         <div class="dato"><dt>Modo de servicio</dt><dd>${esc(c.modo?.nombre)}</dd></div>
-        <div class="dato"><dt>Modo sugerido</dt><dd>${esc(c.sugerido?.nombre)}</dd></div>
+        <div class="dato"><dt>Modo sugerido</dt><dd>${guion(c.sugerido?.nombre)}</dd></div>
         ${c.motivo_cambio_modo ? `<div class="dato" style="grid-column:1/-1"><dt>Motivo del cambio de modo</dt><dd>${esc(c.motivo_cambio_modo)}</dd></div>` : ''}
-        <div class="dato" style="grid-column:1/-1"><dt>Incidencia</dt><dd class="incidencia">${esc(c.incidencia)}</dd></div>
+        <div class="dato" style="grid-column:1/-1"><dt>Incidencia (motivo)</dt><dd class="incidencia">${esc(c.incidencia)}</dd></div>
       </dl></div>
-      ${c.posventa_en ? `<h3 class="seccion-t">Posventa</h3><div class="tarjeta-datos"><dl class="datos">
-        <div class="dato"><dt>Cliente conforme</dt><dd>${c.posventa_conforme ? 'Sí' : 'No'}</dd></div>
-        <div class="dato"><dt>Fecha</dt><dd>${fFechaHora(c.posventa_en)}</dd></div>
-        <div class="dato" style="grid-column:1/-1"><dt>Comentario</dt><dd>${guion(c.posventa_comentario)}</dd></div></dl></div>` : ''}
-      <h3 class="seccion-t">Visitas</h3>
+      <h3 class="seccion-t">Visitas y reportes</h3>
       ${visitas.length ? visitas.map((v) => htmlVisita(v, v === abierta)).join('') : '<div class="tarjeta-datos mute">Sin visitas programadas.</div>'}
+      ${posventas.length ? `<h3 class="seccion-t">Posventa</h3>${posventas.map((x) => `<div class="tarjeta-datos" style="margin-bottom:8px">
+        <span class="res ${x.resultado === 'conforme' ? 'resuelto' : 'pendiente'}">${x.resultado === 'conforme' ? 'Conforme' : 'No conforme'}</span>
+        <span class="mute peq"> ${fFechaHora(x.fecha)} · ${esc(x.quien?.nombre_completo || '')}</span>
+        ${x.comentario ? `<div style="margin-top:6px">${esc(x.comentario)}</div>` : ''}</div>`).join('')}` : ''}
       <h3 class="seccion-t">Historial</h3>
       <ol class="linea-tiempo">${eventos.map((ev) => `<li data-estado="${ev.estado_nuevo}">
-        <div><b style="font-weight:600">${ev.estado_anterior ? esc(ESTADOS[ev.estado_nuevo]) : 'Caso registrado'}</b>${ev.detalle ? ` · ${esc(ev.detalle)}` : ''}</div>
-        <div class="q">${fFechaHora(ev.en)}${ev.quien ? ' · ' + esc(ev.quien.nombre_completo) : ''}</div></li>`).join('')}</ol>
+        <div><b style="font-weight:600">${!ev.estado_anterior ? 'Caso registrado' : ev.estado_anterior === ev.estado_nuevo ? 'Cambio en la visita' : esc(ESTADOS[ev.estado_nuevo])}</b>${ev.motivo ? ` · ${esc(ev.motivo)}` : ''}</div>
+        <div class="q">${fFechaHora(ev.fecha)}${ev.quien ? ' · ' + esc(ev.quien.nombre_completo) : ''}</div></li>`).join('')}</ol>
     </div>`;
   $('[data-cerrar-panel]', p).onclick = () => { location.hash = '#/casos'; };
-  $$('[data-acc]', p).forEach((b) => b.onclick = () => accionCaso(b.dataset.acc, c, visitas));
+  $$('[data-acc]', p).forEach((b) => b.onclick = () => accionCaso(b.dataset.acc, c, visitas, abierta));
   activarVisitas(p, () => pintarDetalle(id));
   cargarImagenes(p);
 }
 
 // HTML de una visita (se usa en el detalle del caso)
 function htmlVisita(v, abierta) {
-  const est = v.cerrado_en ? `<span class="res ${v.resultado}">${v.resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</span>` : `<span class="res abierta">${v.hora_ingreso ? 'En atención' : 'Programada'}</span>`;
+  const est = v.cerrado ? `<span class="res ${v.resultado}">${v.resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</span>` : `<span class="res abierta">${v.hora_llegada ? 'En atención' : 'Programada'}</span>`;
   return `<details class="visita" ${abierta ? 'open' : ''}><summary>
-      <div><div class="vt">Visita ${v.numero_visita} · ${fFecha(v.fecha_programada)} · ${fHora(v.hora_programada)}</div><div class="mute peq">${esc(v.tecnico?.nombre_completo)}</div></div>${est}</summary>
+      <div><div class="vt">Visita ${v.numero_visita}${v.numero ? ` · ${esc(v.numero)}` : ''} · ${fFecha(v.fecha_programada)} · ${fHora(v.hora_programada)}</div>
+      <div class="mute peq">${esc(v.tecnico?.nombre_completo)}${v.adjunto ? ` + ${esc(v.adjunto.nombre_completo)} (adjunto)` : ''}</div></div>${est}</summary>
     <div class="vc">${htmlReporteLectura(v)}</div></details>`;
 }
 
 // Reporte en modo lectura (oficina y técnico con reporte cerrado)
+const ETQ = {
+  estado_equipo: { operativo: 'Operativo', inoperativo: 'Inoperativo' },
+  limpieza: { limpio: 'Limpio', sucio: 'Sucio' },
+  estado_cabezales: { bueno: 'Bueno', regular: 'Regular', malo: 'Malo' },
+  sistema_proteccion: { estabilizador: 'Estabilizador', ups: 'UPS', otro: 'Otro' },
+  tipo_repuesto: { venta: 'Venta', descarte: 'Descarte', garantia: 'Garantía' },
+};
+const esImagen = (a) => /^image\//.test(a.tipo_mime || '') || a.tipo !== 'otro';
+
 function htmlReporteLectura(v) {
-  const fotos = (t) => (v.reporte_fotos || []).filter((f) => f.tipo === t);
-  const galeria = (t) => fotos(t).length ? `<div class="galeria">${fotos(t).map((f) => `<a href="#" data-img="${esc(f.ruta)}" target="_blank" rel="noopener"><img alt="Foto de ${t}" data-src="${esc(f.ruta)}"></a>`).join('')}</div>` : '<span class="mute">Sin fotos</span>';
-  const puedeNota = v.cerrado_en && ((tiene('tecnico') && v.tecnico_id === yo.id) || tiene('coordinador'));
+  const adj = v.adjuntos || [];
+  const galeria = (t) => {
+    const fs = adj.filter((a) => a.tipo === t);
+    return fs.length ? `<div class="galeria">${fs.map((f) => `<a href="#" data-img="${esc(f.ruta)}" target="_blank" rel="noopener"><img alt="Foto" data-src="${esc(f.ruta)}"></a>`).join('')}</div>` : '<span class="mute">Sin fotos</span>';
+  };
+  const otros = adj.filter((a) => a.tipo === 'otro');
+  const puedeNota = v.cerrado && ((tiene('tecnico') && v.tecnico_id === yo.id) || tiene('coordinador'));
+  const prot = v.sistema_proteccion ? ETQ.sistema_proteccion[v.sistema_proteccion] + (v.sistema_proteccion === 'otro' && v.sistema_proteccion_otro ? `: ${v.sistema_proteccion_otro}` : '') : null;
+  const volt = [v.voltaje_ln, v.voltaje_lt, v.voltaje_nt].some((x) => x !== null) ? `L+N ${guion(v.voltaje_ln)} · L+T ${guion(v.voltaje_lt)} · N+T ${guion(v.voltaje_nt)}` : null;
   return `<dl class="datos" style="margin-top:14px">
-      <div class="dato"><dt>Llegada</dt><dd>${fHoraTs(v.hora_ingreso)}</dd></div>
+      <div class="dato"><dt>N° de reporte</dt><dd>${guion(v.numero)}${v.numero_fisico ? `<div class="mute peq">Físico: ${esc(v.numero_fisico)}</div>` : ''}</dd></div>
+      <div class="dato"><dt>Llegada</dt><dd>${fHoraTs(v.hora_llegada)}</dd></div>
       <div class="dato"><dt>Salida</dt><dd>${fHoraTs(v.hora_salida)}</dd></div>
       <div class="dato"><dt>Horas</dt><dd>${guion(v.horas)}</dd></div>
       ${v.requerimiento ? `<div class="dato" style="grid-column:1/-1"><dt>Qué se requiere para continuar</dt><dd>${esc(v.requerimiento)}</dd></div>` : ''}
-      <div class="dato" style="grid-column:1/-1"><dt>Revisión inicial</dt><dd class="texto-largo">${guion(v.revision_inicial)}</dd></div>
+    </dl>
+    <h4 class="seccion-t">Revisión inicial</h4>
+    <dl class="datos">
+      <div class="dato"><dt>Estado del equipo</dt><dd>${guion(ETQ.estado_equipo[v.estado_equipo])}</dd></div>
+      <div class="dato"><dt>Último mantenimiento</dt><dd>${v.ultimo_mantenimiento ? fFecha(v.ultimo_mantenimiento) : '—'}</dd></div>
+      <div class="dato"><dt>Limpieza</dt><dd>${guion(ETQ.limpieza[v.limpieza])}</dd></div>
+      <div class="dato"><dt>Cabezales</dt><dd>${guion(ETQ.estado_cabezales[v.estado_cabezales])}</dd></div>
+      <div class="dato"><dt>Sistema de protección</dt><dd>${guion(prot)}</dd></div>
+      <div class="dato"><dt>Tinta</dt><dd>${guion(v.tinta)}</dd></div>
+      <div class="dato"><dt>Voltajes</dt><dd>${volt ? esc(volt) : '—'}</dd></div>
+      <div class="dato"><dt>Operador</dt><dd>${guion(v.operador)}</dd></div>
+    </dl>
+    <h4 class="seccion-t">Desarrollo</h4>
+    <dl class="datos">
       <div class="dato" style="grid-column:1/-1"><dt>Procedimiento</dt><dd class="texto-largo">${guion(v.procedimiento)}</dd></div>
       <div class="dato" style="grid-column:1/-1"><dt>Conclusión</dt><dd class="texto-largo">${guion(v.conclusion)}</dd></div>
       <div class="dato" style="grid-column:1/-1"><dt>Recomendaciones</dt><dd class="texto-largo">${guion(v.recomendaciones)}</dd></div>
-      <div class="dato" style="grid-column:1/-1"><dt>Repuestos</dt><dd>${(v.reporte_repuestos || []).length ? v.reporte_repuestos.map((r) => `${esc(r.cantidad)} × ${esc(r.descripcion)}`).join('<br>') : '—'}</dd></div>
+      <div class="dato" style="grid-column:1/-1"><dt>Repuestos requeridos</dt><dd>${(v.reporte_repuestos || []).length ? v.reporte_repuestos.map((r) => `${esc(r.cantidad)} × ${esc(r.descripcion)}${r.codigo ? ` (${esc(r.codigo)})` : ''} · ${ETQ.tipo_repuesto[r.tipo]}`).join('<br>') : '—'}</dd></div>
     </dl>
-    <h4 class="seccion-t">Fotos de ingreso</h4>${galeria('ingreso')}
-    <h4 class="seccion-t">Fotos de salida</h4>${galeria('salida')}
-    <h4 class="seccion-t">Firmas</h4>
-    ${v.firma_operador_ruta || v.firma_cliente_ruta ? `<div class="firmas-ver">
-      ${v.firma_operador_ruta ? `<figure><img alt="Firma del operador" data-src="${esc(v.firma_operador_ruta)}"><figcaption>Operador: ${esc(v.firma_operador_nombre)}</figcaption></figure>` : ''}
-      ${v.firma_cliente_ruta ? `<figure><img alt="Firma del cliente" data-src="${esc(v.firma_cliente_ruta)}"><figcaption>Responsable: ${esc(v.firma_cliente_nombre)}</figcaption></figure>` : ''}
+    <h4 class="seccion-t">Fotos de ingreso</h4>${galeria('foto_ingreso')}
+    <h4 class="seccion-t">Fotos de salida</h4>${galeria('foto_salida')}
+    ${otros.length ? `<h4 class="seccion-t">Otros archivos</h4><ul class="repuestos">${otros.map((a) => `<li><a href="#" data-img="${esc(a.ruta)}" target="_blank" rel="noopener">${esc(a.nombre_archivo || a.ruta.split('/').pop())}</a><span class="mute peq">${esc(a.tipo_mime || '')}</span></li>`).join('')}</ul>` : ''}
+    <h4 class="seccion-t">Conformidad</h4>
+    ${v.firma_operador || v.firma_cliente ? `<div class="firmas-ver">
+      ${v.firma_operador ? `<figure><img alt="Firma del operador" data-src="${esc(v.firma_operador)}"><figcaption>Operador: ${esc(v.nombre_operador_firma)}</figcaption></figure>` : ''}
+      ${v.firma_cliente ? `<figure><img alt="Firma del cliente" data-src="${esc(v.firma_cliente)}"><figcaption>Cliente: ${esc(v.nombre_cliente_firma)}</figcaption></figure>` : ''}
     </div>` : '<span class="mute">Sin firmas</span>'}
-    ${v.cerrado_en ? `<h4 class="seccion-t">Notas adicionales</h4>
-      ${(v.reporte_notas || []).map((n) => `<div class="tarjeta-datos" style="margin-bottom:8px"><div class="texto-largo">${esc(n.texto)}</div><div class="mute peq" style="margin-top:4px">${fFechaHora(n.creado_en)} · ${esc(n.autor?.nombre_completo || '')}</div></div>`).join('') || '<p class="mute" style="margin-bottom:8px">Sin notas.</p>'}
+    ${v.cerrado ? `<h4 class="seccion-t">PDF y envíos al cliente</h4>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <button type="button" class="btn mini" data-pdf="${v.id}">Descargar PDF</button>
+        ${puedeEnviar(v) ? `<button type="button" class="btn mini" data-enviar="${v.id}">${(v.envios_reporte || []).length ? 'Reenviar' : 'Enviar'} al cliente</button>` : ''}
+      </div>
+      ${(v.envios_reporte || []).sort((a, b) => a.creado_en.localeCompare(b.creado_en)).map((x) => `<div class="peq" style="margin-bottom:4px">
+        <span class="res ${x.estado === 'enviado' ? 'resuelto' : 'pendiente'}">${x.estado === 'enviado' ? 'Enviado' : x.estado === 'error' ? 'Error' : 'No configurado'}</span>
+        ${x.canal === 'correo' ? 'Correo' : 'WhatsApp'} a ${guion(x.destino)} · ${fFechaHora(x.creado_en)}${x.estado !== 'enviado' && x.detalle ? `<div class="mute">${esc(x.detalle)}</div>` : ''}</div>`).join('') || '<p class="mute peq">Todavía no se envió.</p>'}` : ''}
+    ${v.cerrado ? `<h4 class="seccion-t">Notas adicionales</h4>
+      ${(v.notas || []).map((n) => `<div class="tarjeta-datos" style="margin-bottom:8px"><div class="texto-largo">${esc(n.texto)}</div><div class="mute peq" style="margin-top:4px">${fFechaHora(n.creado_en)} · ${esc(n.autor?.nombre_completo || '')}</div></div>`).join('') || '<p class="mute" style="margin-bottom:8px">Sin notas.</p>'}
       ${puedeNota ? `<form class="pila" data-nota="${v.id}" novalidate><div class="campo" data-campo="texto"><label class="sr" for="n-${v.id}">Nueva nota</label>
         <textarea id="n-${v.id}" placeholder="El reporte está cerrado: aquí se agregan aclaraciones." style="min-height:70px"></textarea></div>
         <div><button class="btn mini">Agregar nota</button></div></form>` : ''}` : ''}`;
 }
 
+const puedeEnviar = (v) => (tiene('tecnico') && v.tecnico_id === yo.id) || puedeCoordinar() || tiene('gerente');
+
+// Genera (o reutiliza) el PDF y, si se pide, lo envía al cliente. Devuelve la respuesta de la función.
+async function reportePdf(id, enviar, para) {
+  const { data, error } = await sb.functions.invoke('reporte-pdf', { body: { reporte_id: id, enviar, para: para || undefined } });
+  if (error) {
+    let m = error.message;
+    try { m = (await error.context.json()).error || m; } catch {}
+    throw new Error(/Failed to send|fetch/i.test(m) ? 'No responde la función reporte-pdf. ¿Está corriendo `npx supabase functions serve`?' : m);
+  }
+  return data;
+}
+function avisarEnvios(envios) {
+  for (const e of envios || []) {
+    const canal = e.canal === 'correo' ? 'Correo' : 'WhatsApp';
+    if (e.estado === 'enviado') toast(`${canal} enviado a ${e.destino}`);
+    else if (e.estado === 'error') toast(`${canal}: ${e.detalle}`, 'error');
+    else toast(`${canal}: ${e.detalle}`, 'error');
+  }
+}
+
 function activarVisitas(cont, recargar) {
+  $$('[data-pdf]', cont).forEach((b) => b.onclick = () => ocupado(b, 'Generando…', async () => {
+    const w = window.open('', '_blank');
+    try { const r = await reportePdf(b.dataset.pdf, false); if (w) w.location = r.url; else location.href = r.url; }
+    catch (e) { if (w) w.close(); toast(e.message, 'error'); }
+  }));
+  $$('[data-enviar]', cont).forEach((b) => b.onclick = () => {
+    const d = dialogo({
+      titulo: 'Enviar el reporte al cliente',
+      cuerpo: `<div class="pila"><p class="mute">Se envía el PDF por correo al contacto del caso (o al correo del cliente). Si quieres, escribe otro correo.</p>
+        <div class="campo" data-campo="para"><label for="d-para">Otro correo (opcional)</label><input id="d-para" type="email" placeholder="nombre@empresa.com"></div></div>`,
+      pie: `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn prim" data-ok>Enviar</button>`,
+    });
+    $('[data-ok]', d).onclick = (e) => ocupado(e.currentTarget, 'Enviando…', async () => {
+      const para = $('#d-para', d).value.trim();
+      if (para && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) return pintarErrores(d, { para: 'Escribe un correo válido.' });
+      try { const r = await reportePdf(b.dataset.enviar, true, para); d.close(); avisarEnvios(r.envios); recargar(); }
+      catch (err) { pintarErrores(d, { para: err.message }); }
+    });
+  });
   $$('form[data-nota]', cont).forEach((f) => f.onsubmit = async (e) => {
     e.preventDefault();
     const texto = $('textarea', f).value.trim();
     if (!pintarErrores(f, texto ? {} : { texto: 'Escribe la nota.' })) return;
     await ocupado($('button', f), 'Guardando…', async () => {
-      const { error } = await sb.from('reporte_notas').insert({ reporte_id: f.dataset.nota, texto });
+      const { error } = await sb.from('notas').insert({ reporte_id: f.dataset.nota, texto });
       if (error) return toast(errMsg(error), 'error');
       toast('Nota agregada');
       recargar();
@@ -1112,32 +1257,57 @@ function activarVisitas(cont, recargar) {
 
 // Carga imágenes privadas con URL firmada
 async function cargarImagenes(cont) {
-  const imgs = $$('img[data-src]', cont);
-  await Promise.all(imgs.map(async (img) => {
-    const { data } = await sb.storage.from('reportes').createSignedUrl(img.dataset.src, 3600);
-    if (data?.signedUrl) { img.src = data.signedUrl; const a = img.closest('a[data-img]'); if (a) a.href = data.signedUrl; }
-  }));
+  const imgs = $$('img[data-src]', cont), enlaces = $$('a[data-img]:not(:has(img))', cont);
+  await Promise.all([
+    ...imgs.map(async (img) => {
+      const { data } = await sb.storage.from('reportes').createSignedUrl(img.dataset.src, 3600);
+      if (data?.signedUrl) { img.src = data.signedUrl; const a = img.closest('a[data-img]'); if (a) a.href = data.signedUrl; }
+    }),
+    ...enlaces.map(async (a) => {
+      const { data } = await sb.storage.from('reportes').createSignedUrl(a.dataset.img, 3600);
+      if (data?.signedUrl) a.href = data.signedUrl;
+    }),
+  ]);
 }
 
 // ---------------- Acciones del flujo ----------------
-async function accionCaso(acc, c, visitas) {
+async function accionCaso(acc, c, visitas, abierta) {
   const recargar = async () => { await pintarDetalle(c.id); cargarCasos(); };
-  if (acc === 'programar') {
-    const ok = await dialogoProgramar(c, visitas.length + 1);
-    if (ok) recargar();
-  }
+  const conTexto = (titulo, explica, etiqueta, boton, rpc, args, ok, peligro) => {
+    const d = dialogo({
+      titulo,
+      cuerpo: `<div class="pila"><p class="mute">${explica}</p>
+        <div class="campo" data-campo="t"><label class="req" for="d-t">${etiqueta}</label><textarea id="d-t"></textarea></div></div>`,
+      pie: `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn ${peligro ? 'peligro lleno' : 'prim'}" data-ok>${boton}</button>`,
+    });
+    setTimeout(() => $('#d-t', d).focus(), 30);
+    $('[data-ok]', d).onclick = (e) => ocupado(e.currentTarget, 'Guardando…', async () => {
+      const t = $('#d-t', d).value.trim();
+      if (!pintarErrores(d, t ? {} : { t: 'Escribe el motivo.' })) return;
+      const { error } = await sb.rpc(rpc, { ...args, p_motivo: t });
+      if (error) return pintarErrores(d, { t: errMsg(error) });
+      d.close(); toast(ok); recargar();
+    });
+  };
+  if (acc === 'programar') { if (await dialogoProgramar(c, visitas.length + 1)) recargar(); }
+  if (acc === 'reprogramar') { if (await dialogoProgramar(c, abierta.numero_visita, abierta)) recargar(); }
   if (acc === 'espera') {
     const d = dialogo({
       titulo: 'Poner en espera',
-      cuerpo: `<div class="pila"><p class="mute">El caso queda en espera hasta que programes la siguiente visita.</p>
-        <div class="campo" data-campo="motivo"><span class="etq req">Motivo</span><div class="opciones" id="d-mot">${opciones(CAT.activos('motivos_espera'), null)}</div></div></div>`,
+      cuerpo: `<div class="pila"><p class="mute">El caso queda detenido hasta que programes la siguiente visita.${abierta ? ' La visita programada se quita.' : ''}</p>
+        <div class="campo" data-campo="motivo"><span class="etq req">Motivo</span><div class="opciones" id="d-mot">${opciones(CAT.activos('motivos_espera'), null)}</div></div>
+        <div class="campo" data-campo="com"><label for="d-com">Detalle</label><textarea id="d-com" style="min-height:70px" placeholder="Obligatorio si el motivo es Otro"></textarea></div></div>`,
       pie: `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn prim" data-ok>Poner en espera</button>`,
     });
     let motivo = null;
     $('#d-mot', d).onclick = (e) => { const b = e.target.closest('.op'); if (!b) return; motivo = b.dataset.id; $$('.op', d).forEach((x) => x.setAttribute('aria-pressed', x === b)); };
     $('[data-ok]', d).onclick = (e) => ocupado(e.currentTarget, 'Guardando…', async () => {
-      if (!pintarErrores(d, motivo ? {} : { motivo: 'Elige el motivo.' })) return;
-      const { error } = await sb.rpc('poner_en_espera', { p_caso: c.id, p_motivo: motivo });
+      const com = $('#d-com', d).value.trim();
+      const er = {};
+      if (!motivo) er.motivo = 'Elige el motivo.';
+      else if (CAT.nombre('motivos_espera', motivo) === 'Otro' && !com) er.com = 'Con el motivo Otro, escribe el detalle.';
+      if (!pintarErrores(d, er)) return;
+      const { error } = await sb.rpc('poner_en_espera', { p_caso: c.id, p_motivo: motivo, p_comentario: com || null });
       if (error) return pintarErrores(d, { motivo: errMsg(error) });
       d.close(); toast('Caso en espera'); recargar();
     });
@@ -1145,35 +1315,33 @@ async function accionCaso(acc, c, visitas) {
   if (acc === 'posventa') {
     const d = dialogo({
       titulo: 'Registrar posventa',
-      cuerpo: `<div class="pila"><p class="mute">Llama al cliente y pregúntale si quedó conforme con el servicio.</p>
-        <div class="campo" data-campo="conf"><span class="etq req">¿El cliente quedó conforme?</span>
-          <div class="opciones" id="d-conf"><button type="button" class="op" data-v="1" aria-pressed="false">Sí, conforme</button><button type="button" class="op" data-v="0" aria-pressed="false">No</button></div></div>
+      cuerpo: `<div class="pila"><p class="mute">Llama al cliente. Si está conforme, el caso se cierra; si no, vuelve a Por programar para una nueva visita.</p>
+        <div class="campo" data-campo="res"><span class="etq req">Resultado de la llamada</span>
+          <div class="opciones" id="d-res"><button type="button" class="op" data-v="conforme" aria-pressed="false">Conforme</button><button type="button" class="op" data-v="no_conforme" aria-pressed="false">No conforme</button></div></div>
         <div class="campo" data-campo="com"><label for="d-com">Comentario</label><textarea id="d-com" placeholder="Lo que dijo el cliente"></textarea></div></div>`,
       pie: `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn prim" data-ok>Guardar posventa</button>`,
     });
-    let conf = null;
-    $('#d-conf', d).onclick = (e) => { const b = e.target.closest('.op'); if (!b) return; conf = b.dataset.v === '1'; $$('#d-conf .op', d).forEach((x) => x.setAttribute('aria-pressed', x === b)); };
+    let res = null;
+    $('#d-res', d).onclick = (e) => { const b = e.target.closest('.op'); if (!b) return; res = b.dataset.v; $$('#d-res .op', d).forEach((x) => x.setAttribute('aria-pressed', x === b)); $('[data-ok]', d).textContent = res === 'conforme' ? 'Guardar y cerrar el caso' : 'Guardar posventa'; };
     $('[data-ok]', d).onclick = (e) => ocupado(e.currentTarget, 'Guardando…', async () => {
-      if (!pintarErrores(d, conf === null ? { conf: 'Elige una opción.' } : {})) return;
-      const { error } = await sb.rpc('registrar_posventa', { p_caso: c.id, p_conforme: conf, p_comentario: $('#d-com', d).value });
-      if (error) return pintarErrores(d, { com: errMsg(error) });
-      d.close(); toast(conf ? 'Posventa registrada: ya puedes cerrar el caso' : 'Posventa registrada'); recargar();
+      if (!pintarErrores(d, res ? {} : { res: 'Elige el resultado.' })) return;
+      const { error } = await sb.rpc('registrar_posventa', { p_caso: c.id, p_resultado: res, p_comentario: $('#d-com', d).value || null });
+      if (error) return pintarErrores(d, { res: errMsg(error) });
+      d.close(); toast(res === 'conforme' ? 'Posventa conforme: caso cerrado' : 'Posventa no conforme: el caso vuelve a Por programar'); recargar();
     });
   }
-  if (acc === 'cerrar') {
-    if (!(await confirmar('Cerrar el caso', `El caso <b>${esc(c.numero)}</b> quedará cerrado y ya no se podrá programar otra visita.`, { ok: 'Cerrar caso' }))) return;
-    const { error } = await sb.rpc('cerrar_caso', { p_caso: c.id });
-    if (error) return toast(errMsg(error), 'error');
-    toast('Caso cerrado'); recargar();
-  }
+  if (acc === 'reabrir') conTexto('Reabrir por misma falla', 'El cliente llama por la misma falla dentro del plazo: se reabre este caso, sin costo, y la siguiente visita tendrá un reporte nuevo.',
+    'Qué reporta el cliente', 'Reabrir caso', 'reabrir_caso', { p_caso: c.id }, 'Caso reabierto: programa la visita');
+  if (acc === 'anular') conTexto('Anular caso', `El caso <b>${esc(c.numero)}</b> quedará Anulado y ya no se podrá trabajar.${abierta ? ' La visita programada se quita.' : ''}`,
+    'Motivo (duplicado, el cliente desistió…)', 'Anular caso', 'anular_caso', { p_caso: c.id }, 'Caso anulado', true);
 }
 
 // ---------------- Programación con agenda (formulario y detalle) ----------------
 async function agendaDe(tecnico, fecha) {
   if (!tecnico || !fecha) return [];
   const { data } = await sb.from('reportes')
-    .select('id, numero_visita, hora_programada, cerrado_en, resultado, hora_ingreso, casos(id, numero, estado, clientes(razon_social), sedes(distrito))')
-    .eq('tecnico_id', tecnico).eq('fecha_programada', fecha).order('hora_programada');
+    .select('id, numero_visita, hora_programada, cerrado, resultado, hora_llegada, tecnico_id, tecnico_adjunto_id, casos(id, numero, estado, clientes(razon_social), sedes(distrito))')
+    .or(`tecnico_id.eq.${tecnico},tecnico_adjunto_id.eq.${tecnico}`).eq('fecha_programada', fecha).order('hora_programada');
   return data || [];
 }
 const CRUCE_MIN = 120;
@@ -1183,21 +1351,30 @@ const cruces = (visitas, hora) => hora ? visitas.filter((v) => Math.abs(minutos(
 let TECNICOS = null;
 async function componenteProgramar(cont, inicial = {}) {
   if (!TECNICOS) { const { data } = await sb.from('tecnicos').select('id, nombre_completo').order('nombre_completo'); TECNICOS = data || []; }
-  const st = { tecnico: inicial.tecnico || '', fecha: inicial.fecha || hoyLima(), hora: inicial.hora || '' };
+  const st = { tecnico: inicial.tecnico || '', adjunto: inicial.adjunto || '', fecha: inicial.fecha || hoyLima(), hora: inicial.hora || '' };
+  const excluir = inicial.excluir;
+  const ops = () => TECNICOS.map((t) => ({ id: t.id, nombre: t.nombre_completo }));
   cont.innerHTML = `<div class="pila">
     <div class="campo" data-campo="tecnico"><span class="etq req">Técnico</span>
-      <div class="opciones" data-tec>${TECNICOS.length ? opciones(TECNICOS.map((t) => ({ id: t.id, nombre: t.nombre_completo })), st.tecnico) : '<span class="mute">No hay técnicos con rol vigente.</span>'}</div></div>
+      <div class="opciones" data-tec>${TECNICOS.length ? opciones(ops(), st.tecnico) : '<span class="mute">No hay técnicos con rol vigente.</span>'}</div></div>
+    <div class="campo" data-campo="adjunto"><span class="etq">Técnico adjunto <span class="mute" style="font-weight:400">(opcional, en capacitación)</span></span>
+      <div class="opciones" data-adj></div></div>
     <div class="fila">
-      <div class="campo" data-campo="fecha"><label class="req" for="p-fecha-${cont.id}">Fecha</label><input type="date" id="p-fecha-${cont.id}" min="${hoyLima()}" value="${st.fecha}"></div>
+      <div class="campo" data-campo="fecha"><label class="req" for="p-fecha-${cont.id}">Fecha</label><input type="date" id="p-fecha-${cont.id}" value="${st.fecha}"></div>
       <div class="campo" data-campo="hora"><label class="req" for="p-hora-${cont.id}">Hora</label><input type="time" id="p-hora-${cont.id}" step="900" value="${st.hora}"></div>
     </div>
     <div class="agenda-mini" data-agenda><span class="mute">Elige un técnico para ver su agenda.</span></div>
   </div>`;
+  const pintarAdj = () => {
+    $('[data-adj]', cont).innerHTML = `<button type="button" class="op" data-id="" aria-pressed="${!st.adjunto}">Sin adjunto</button>` +
+      opciones(ops().filter((t) => t.id !== st.tecnico), st.adjunto);
+  };
+  pintarAdj();
   const pintarAgenda = async () => {
     const box = $('[data-agenda]', cont);
     if (!st.tecnico || !st.fecha) { box.innerHTML = '<span class="mute">Elige un técnico y una fecha para ver su agenda.</span>'; return; }
     box.innerHTML = '<span class="mute">Cargando agenda…</span>';
-    const vis = await agendaDe(st.tecnico, st.fecha);
+    const vis = (await agendaDe(st.tecnico, st.fecha)).filter((v) => v.id !== excluir);
     const nombre = TECNICOS.find((t) => t.id === st.tecnico)?.nombre_completo;
     const cr = cruces(vis, st.hora);
     const items = vis.map((v) => ({ v, h: v.hora_programada }));
@@ -1206,10 +1383,11 @@ async function componenteProgramar(cont, inicial = {}) {
     box.innerHTML = `<div class="etq">Agenda de ${esc(nombre)} · ${fDia(st.fecha)}</div>
       ${vis.length ? '' : '<p class="mute peq" style="margin-top:4px">No tiene visitas ese día.</p>'}
       <ol>${items.map((it) => it.nueva ? `<li class="nueva"><span class="h">${fHora(it.h)}</span><span>Esta visita</span></li>`
-        : `<li class="${cr.includes(it.v) ? 'cruce' : ''}"><span class="h">${fHora(it.h)}</span><span><b style="font-weight:600">${esc(it.v.casos?.numero)}</b> · ${esc(it.v.casos?.clientes?.razon_social)}<span class="mute peq"> · ${esc(it.v.casos?.sedes?.distrito)}${it.v.cerrado_en ? ' · cerrada' : ''}</span></span></li>`).join('')}</ol>
+        : `<li class="${cr.includes(it.v) ? 'cruce' : ''}"><span class="h">${fHora(it.h)}</span><span><b style="font-weight:600">${esc(it.v.casos?.numero)}</b> · ${esc(it.v.casos?.clientes?.razon_social)}<span class="mute peq"> · ${esc(it.v.casos?.sedes?.distrito)}${it.v.tecnico_adjunto_id === st.tecnico ? ' · como adjunto' : ''}${it.v.cerrado ? ' · cerrada' : ''}</span></span></li>`).join('')}</ol>
       ${cr.length ? `<div class="aviso" style="margin-top:10px">⚠ ${esc(nombre)} tiene ${cr.length === 1 ? 'otra visita' : cr.length + ' visitas'} a menos de 2 horas de esta. Puedes programarla igual si sabes que llega a tiempo.</div>` : ''}`;
   };
-  $('[data-tec]', cont).onclick = (e) => { const b = e.target.closest('.op'); if (!b) return; st.tecnico = b.dataset.id; $$('[data-tec] .op', cont).forEach((x) => x.setAttribute('aria-pressed', x === b)); pintarAgenda(); };
+  $('[data-tec]', cont).onclick = (e) => { const b = e.target.closest('.op'); if (!b) return; st.tecnico = b.dataset.id; if (st.adjunto === st.tecnico) st.adjunto = ''; $$('[data-tec] .op', cont).forEach((x) => x.setAttribute('aria-pressed', x === b)); pintarAdj(); pintarAgenda(); };
+  $('[data-adj]', cont).onclick = (e) => { const b = e.target.closest('.op'); if (!b) return; st.adjunto = b.dataset.id; $$('[data-adj] .op', cont).forEach((x) => x.setAttribute('aria-pressed', x === b)); };
   $(`#p-fecha-${cont.id}`).onchange = (e) => { st.fecha = e.target.value; pintarAgenda(); };
   $(`#p-hora-${cont.id}`).onchange = (e) => { st.hora = e.target.value; pintarAgenda(); };
   if (st.tecnico) pintarAgenda();
@@ -1219,29 +1397,30 @@ async function componenteProgramar(cont, inicial = {}) {
       const er = {};
       if (!st.tecnico) er.tecnico = 'Elige el técnico.';
       if (!st.fecha) er.fecha = 'Elige la fecha.';
-      else if (st.fecha < hoyLima()) er.fecha = 'La fecha ya pasó.';
       if (!st.hora) er.hora = 'Elige la hora.';
       return er;
     },
   };
 }
 
-async function dialogoProgramar(c, n) {
+// v: visita a reprogramar (si no viene, se programa una nueva)
+async function dialogoProgramar(c, n, v) {
   return new Promise(async (res) => {
     const d = dialogo({
-      titulo: `Programar visita ${n}`, ancho: 620,
+      titulo: v ? `Reprogramar visita ${n}` : `Programar visita ${n}`, ancho: 640,
       cuerpo: `<p class="mute" style="margin-bottom:14px">${esc(c.numero)} · ${esc(c.clientes?.razon_social)} · ${esc(c.sedes?.distrito)}</p><div id="d-prog"></div>`,
-      pie: `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn prim" data-ok>Programar visita</button>`,
+      pie: `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn prim" data-ok>${v ? 'Guardar cambios' : 'Programar visita'}</button>`,
     });
     let ok = false;
     d.addEventListener('close', () => res(ok));
-    const comp = await componenteProgramar($('#d-prog', d));
-    $('[data-ok]', d).onclick = (e) => ocupado(e.currentTarget, 'Programando…', async () => {
+    const comp = await componenteProgramar($('#d-prog', d), v ? { tecnico: v.tecnico_id, adjunto: v.tecnico_adjunto_id || '', fecha: v.fecha_programada, hora: fHora(v.hora_programada), excluir: v.id } : {});
+    $('[data-ok]', d).onclick = (e) => ocupado(e.currentTarget, 'Guardando…', async () => {
       if (!pintarErrores(d, comp.errores())) return;
-      const v = comp.valor();
-      const { error } = await sb.rpc('programar_visita', { p_caso: c.id, p_tecnico: v.tecnico, p_fecha: v.fecha, p_hora: v.hora });
+      const x = comp.valor();
+      const args = { p_tecnico: x.tecnico, p_fecha: x.fecha, p_hora: x.hora, p_tecnico_adjunto: x.adjunto || null };
+      const { error } = v ? await sb.rpc('reprogramar_visita', { p_reporte: v.id, ...args }) : await sb.rpc('programar_visita', { p_caso: c.id, ...args });
       if (error) return pintarErrores(d, { tecnico: errMsg(error) });
-      ok = true; d.close(); toast(`Visita ${n} programada`);
+      ok = true; d.close(); toast(v ? `Visita ${n} reprogramada` : `Visita ${n} programada`);
     });
   });
 }
@@ -1250,14 +1429,16 @@ async function dialogoProgramar(c, n) {
 // NUEVO CASO
 // =====================================================================
 let nc = null;
-function vistaNuevo() {
+function vistaNuevo(origen) {
   nc = {
     cliente: null, sedes: [], contactos: [], equipos: [], sede: null, equipo: null, contacto: null, telefono: '',
     canal: null, tipo: null, modalidad: null, modo: null, sugerido: null, motivo: '', incidencia: '',
-    programar: false, prog: null,
+    programar: false, prog: null, origen: null,
   };
+  const anio = hoyLima().slice(0, 4);
   pintarVista(`
     <div class="cabecera"><div><h1>Nuevo caso</h1><p class="sub">Registra el pedido de servicio tal como llega por llamada o WhatsApp.</p></div></div>
+    <div id="nc-origen"></div>
     <div class="nc">
       <form id="f-nc" novalidate>
         <section class="bloque" id="b-cli"></section>
@@ -1268,10 +1449,12 @@ function vistaNuevo() {
       </form>
       <aside class="resumen"><div class="bloque">
         <div class="mute peq">N° de caso</div>
-        <div class="numero-prev">OS-${hoyLima().slice(0, 4)}-····</div>
+        <div class="numero-prev">${esc(String(yo.parametros.formato_caso || 'OS-{AAAA}-{NNNNN}').replace('{AAAA}', anio).replace(/\{N+\}/, (m) => '·'.repeat(m.length - 2)))}</div>
         <div class="mute peq" style="margin-top:4px">Se asigna al guardar</div>
         <div class="mute peq" style="margin-top:14px">Fecha y hora de registro</div>
         <div style="font-weight:600" id="nc-reloj">${fFechaHora(new Date())}</div>
+        <div class="mute peq" style="margin-top:10px">Registrado por</div>
+        <div style="font-weight:600">${esc(yo.nombre)}</div>
         <ul class="lst" id="nc-checks"></ul>
         <button type="button" class="btn prim grande btn-ancho" style="margin-top:18px" data-guardar>Registrar caso</button>
       </div></aside>
@@ -1280,6 +1463,25 @@ function vistaNuevo() {
   pintarCliente(); pintarSede(); pintarServicio(); pintarProg(); pintarChecks();
   $('#f-nc').onsubmit = (e) => { e.preventDefault(); guardarCaso(); };
   $$('[data-guardar]').forEach((b) => b.onclick = (e) => { e.preventDefault(); guardarCaso(); });
+  if (origen) cargarOrigen(origen);
+}
+
+// Caso nuevo vinculado: se precargan cliente, sede, equipo y contacto del caso anterior.
+async function cargarOrigen(id) {
+  const { data: o } = await sb.from('casos').select('id, numero, cliente_id, sede_id, equipo_id, contacto_id, telefono, clientes(*)').eq('id', id).maybeSingle();
+  if (!o) return;
+  nc.origen = o;
+  $('#nc-origen').innerHTML = `<div class="aviso info" style="margin-bottom:16px">Caso nuevo vinculado al caso <b>${esc(o.numero)}</b> (otra falla o fuera del plazo de misma falla).</div>`;
+  nc.cliente = o.clientes;
+  pintarCliente();
+  await cargarHijos();
+  nc.sede = nc.sedes.find((s) => s.id === o.sede_id) || null;
+  const eq = nc.equipos.find((e) => e.id === o.equipo_id);
+  if (eq) await elegirEquipo(eq, false);
+  const k = nc.contactos.find((x) => x.id === o.contacto_id);
+  if (k) elegirContacto(k, false);
+  nc.telefono = o.telefono;
+  pintarSede(); pintarChecks();
 }
 
 function pintarChecks() {
@@ -1300,19 +1502,20 @@ function pintarCliente() {
   if (nc.cliente) {
     const c = nc.cliente;
     b.innerHTML = cab + `<div class="elegido"><div style="min-width:0"><div class="t">${esc(c.razon_social)}</div>
-      <dl class="datos"><div class="dato"><dt>RUC</dt><dd>${esc(c.ruc)}</dd></div>
+      <dl class="datos"><div class="dato"><dt>RUC</dt><dd>${guion(c.ruc)}</dd></div>
       <div class="dato"><dt>Teléfono</dt><dd>${guion(c.telefono)}</dd></div>
       <div class="dato"><dt>Soporte vigente</dt><dd>${c.soporte_vigente ? 'Sí' : 'No'}</dd></div></dl></div>
-      <button type="button" class="btn mini" data-cambiar>Cambiar</button></div>`;
-    $('[data-cambiar]', b).onclick = () => { Object.assign(nc, { cliente: null, sedes: [], contactos: [], equipos: [], sede: null, equipo: null, contacto: null, telefono: '', modo: null, sugerido: null }); pintarCliente(); pintarSede(); pintarServicio(); pintarChecks(); };
+      ${nc.origen ? '' : '<button type="button" class="btn mini" data-cambiar>Cambiar</button>'}</div>`;
+    const x = $('[data-cambiar]', b);
+    if (x) x.onclick = () => { Object.assign(nc, { cliente: null, sedes: [], contactos: [], equipos: [], sede: null, equipo: null, contacto: null, telefono: '', modo: null, sugerido: null }); pintarCliente(); pintarSede(); pintarServicio(); pintarChecks(); };
     return;
   }
-  b.innerHTML = cab + `<div class="campo" data-campo="cliente"><label class="sr" for="">Buscar cliente</label><div id="cb-cli"></div>
-    <span class="ayuda">Busca por razón social o por RUC. Si no existe, puedes crearlo aquí mismo.</span></div>`;
+  b.innerHTML = cab + `<div class="campo" data-campo="cliente"><div id="cb-cli"></div>
+    <span class="ayuda">Busca por razón social o por RUC. Si no existe, puedes crearlo aquí mismo (el RUC es opcional).</span></div>`;
   const cb = combobox($('#cb-cli', b), {
     placeholder: 'Escribe el nombre o el RUC del cliente', etiqueta: 'Buscar cliente', minimo: 1,
-    buscar: async (q) => (await sb.rpc('buscar_clientes', { texto: q })).data || [],
-    principal: (c) => esc(c.razon_social), secundario: (c) => `RUC ${esc(c.ruc)}${c.soporte_vigente ? ' · Soporte vigente' : ''}`,
+    buscar: async (q) => (await sb.rpc('buscar_clientes', { p_texto: q })).data || [],
+    principal: (c) => esc(c.razon_social), secundario: (c) => `${c.ruc ? 'RUC ' + esc(c.ruc) : 'Sin RUC'}${c.soporte_vigente ? ' · Soporte vigente' : ''}`,
     alElegir: elegirCliente,
     crear: puedeClientes() ? { texto: '+ Crear cliente', accion: async (q) => {
       const ini = /^\d+$/.test(q) ? { ruc: q } : { razon_social: q.toUpperCase() };
@@ -1430,7 +1633,7 @@ function pintarServicio() {
     if (!nc.equipo) return '';
     const m = mesesDesde(nc.equipo.fecha_instalacion);
     const nom = CAT.nombre('modos_servicio', nc.sugerido);
-    if (nom === 'Garantía del equipo') return `${textoMeses(m)} (menos de 12 meses)`;
+    if (nom === 'Garantía del equipo') return `${textoMeses(m)} (garantía de ${yo.parametros.garantia_meses ?? 12} meses)`;
     if (nom === 'Garantía de soporte técnico') return `${textoMeses(m)} y el cliente tiene soporte vigente`;
     return `${textoMeses(m)} y el cliente no tiene soporte vigente`;
   };
@@ -1496,28 +1699,30 @@ async function guardarCaso() {
   btns.forEach((b) => { b.disabled = true; b.innerHTML = '<span class="spin"></span>Guardando…'; });
   try {
     const { data: caso, error } = await sb.from('casos').insert({
-      empresa_id: nc.cliente.empresa_id, cliente_id: nc.cliente.id, sede_id: nc.sede.id, contacto_id: nc.contacto.id, telefono: nc.telefono.trim(),
+      cliente_id: nc.cliente.id, sede_id: nc.sede.id, contacto_id: nc.contacto.id, telefono: nc.telefono.trim(),
       equipo_id: nc.equipo.id, incidencia: nc.incidencia.trim(), canal_id: nc.canal, tipo_servicio_id: nc.tipo, modalidad_id: nc.modalidad,
-      modo_sugerido_id: nc.sugerido, modo_servicio_id: nc.modo, motivo_cambio_modo: nc.modo !== nc.sugerido ? nc.motivo.trim() : null,
+      modo_servicio_id: nc.modo, motivo_cambio_modo: nc.modo !== nc.sugerido ? nc.motivo.trim() : null,
+      caso_origen_id: nc.origen?.id || null,
     }).select('id, numero, creado_en').single();
     if (error) { toast(errMsg(error), 'error'); return; }
     let prog = null, errProg = null;
     if (nc.programar) {
       const v = nc.prog.valor();
-      const r = await sb.rpc('programar_visita', { p_caso: caso.id, p_tecnico: v.tecnico, p_fecha: v.fecha, p_hora: v.hora });
-      if (r.error) errProg = errMsg(r.error); else prog = { ...v, nombre: TECNICOS.find((t) => t.id === v.tecnico)?.nombre_completo };
+      const r = await sb.rpc('programar_visita', { p_caso: caso.id, p_tecnico: v.tecnico, p_fecha: v.fecha, p_hora: v.hora, p_tecnico_adjunto: v.adjunto || null });
+      if (r.error) errProg = errMsg(r.error);
+      else prog = { ...v, nombre: TECNICOS.find((t) => t.id === v.tecnico)?.nombre_completo, adj: TECNICOS.find((t) => t.id === v.adjunto)?.nombre_completo };
     }
     casosCache = [];
     pintarVista(`<div class="bloque exito">
       <div class="mute">Caso registrado</div>
       <div class="numero">${esc(caso.numero)}</div>
       <div>${fFechaHora(caso.creado_en)} · ${esc(nc.cliente.razon_social)}</div>
-      ${prog ? `<div class="aviso ok" style="max-width:520px;margin:20px auto 0;justify-content:center">Visita 1 programada con ${esc(prog.nombre)} el ${fFecha(prog.fecha)} a las ${fHora(prog.hora)}.</div>`
+      ${prog ? `<div class="aviso ok" style="max-width:520px;margin:20px auto 0;justify-content:center">Visita 1 programada con ${esc(prog.nombre)}${prog.adj ? ` y ${esc(prog.adj)} (adjunto)` : ''} el ${fFecha(prog.fecha)} a las ${fHora(prog.hora)}.</div>`
         : errProg ? `<div class="aviso error" style="max-width:520px;margin:20px auto 0">El caso se guardó, pero no se pudo programar la visita: ${esc(errProg)} Queda <b>Por programar</b>.</div>`
         : `<div class="aviso info" style="max-width:520px;margin:20px auto 0;justify-content:center">Queda Por programar.</div>`}
       <div class="acc"><a class="btn prim" href="#/casos/${caso.id}">Ver caso</a><a class="btn" href="#/nuevo" id="otro">Registrar otro</a></div>
     </div>`, 'nuevo-ok');
-    $('#otro').onclick = (e) => { e.preventDefault(); vistaNuevo(); };
+    $('#otro').onclick = (e) => { e.preventDefault(); location.hash = '#/nuevo'; vistaNuevo(); };
   } finally {
     btns.forEach((b) => { if (b.isConnected) { b.disabled = false; pintarChecks(); } });
   }
@@ -1547,19 +1752,19 @@ async function pintarAgendaDia() {
   $('#ag-dia').textContent = fDia(agendaFecha).replace(/^./, (x) => x.toUpperCase()) + (agendaFecha === hoyLima() ? ' · hoy' : '');
   if (!TECNICOS) { const { data } = await sb.from('tecnicos').select('id, nombre_completo').order('nombre_completo'); TECNICOS = data || []; }
   const { data, error } = await sb.from('reportes')
-    .select('id, tecnico_id, numero_visita, hora_programada, cerrado_en, resultado, hora_ingreso, casos(id, numero, estado, clientes(razon_social), sedes(distrito))')
+    .select('id, tecnico_id, tecnico_adjunto_id, numero_visita, hora_programada, cerrado_en, resultado, hora_llegada, casos(id, numero, estado, clientes(razon_social), sedes(distrito))')
     .eq('fecha_programada', agendaFecha).order('hora_programada');
   if (error) { $('#ag').innerHTML = `<div class="aviso error">${esc(errMsg(error))}</div>`; return; }
   if (!TECNICOS.length) { $('#ag').innerHTML = '<div class="bloque vacio"><b>No hay técnicos con rol vigente</b></div>'; return; }
   $('#ag').innerHTML = `<div class="agenda-cols">${TECNICOS.map((t) => {
-    const vs = (data || []).filter((v) => v.tecnico_id === t.id);
+    const vs = (data || []).filter((v) => v.tecnico_id === t.id || v.tecnico_adjunto_id === t.id);
     return `<section class="ag-col"><h3>${esc(t.nombre_completo)} <span class="chip">${vs.length} ${vs.length === 1 ? 'visita' : 'visitas'}</span></h3>
       ${vs.length ? vs.map((v) => { const cr = cruces(vs.filter((x) => x !== v), v.hora_programada).length;
         return `<button type="button" class="ag-item ${cr ? 'cruce' : ''}" data-estado="${v.casos?.estado}" data-caso="${v.casos?.id}">
           <span class="h">${fHora(v.hora_programada)}</span>
-          <span style="min-width:0"><b style="font-weight:600">${esc(v.casos?.numero)}</b> ${v.numero_visita > 1 ? `<span class="chip">Visita ${v.numero_visita}</span>` : ''}
+          <span style="min-width:0"><b style="font-weight:600">${esc(v.casos?.numero)}</b> ${v.numero_visita > 1 ? `<span class="chip">Visita ${v.numero_visita}</span>` : ''}${v.tecnico_adjunto_id === t.id ? '<span class="chip">Adjunto</span>' : ''}
             <div class="peq">${esc(v.casos?.clientes?.razon_social)}</div>
-            <div class="mute peq">${esc(v.casos?.sedes?.distrito)} · ${v.cerrado_en ? (v.resultado === 'resuelto' ? 'Resuelta' : 'Pendiente') : v.hora_ingreso ? 'En atención' : 'Por atender'}${cr ? ' · cruce de horario' : ''}</div></span>
+            <div class="mute peq">${esc(v.casos?.sedes?.distrito)} · ${v.cerrado_en ? (v.resultado === 'resuelto' ? 'Resuelta' : 'Pendiente') : v.hora_llegada ? 'En atención' : 'Por atender'}${cr ? ' · cruce de horario' : ''}</div></span>
         </button>`; }).join('') : '<p class="mute">Libre todo el día.</p>'}</section>`;
   }).join('')}</div>`;
   $$('#ag [data-caso]').forEach((b) => b.onclick = () => { location.hash = '#/casos/' + b.dataset.caso; });
@@ -1587,16 +1792,16 @@ async function pintarServicios() {
         <div class="cli">${esc(s.cliente)}</div>
         <div class="dir">${esc(s.direccion)} · ${esc(s.distrito)}</div>
         ${s.referencia ? `<div class="mute peq">Ref.: ${esc(s.referencia)}</div>` : ''}
-        <div class="met"><span><b>${esc(s.numero)}</b></span>${s.numero_visita > 1 ? `<span class="chip">Visita ${s.numero_visita}</span>` : ''}<span>${esc(s.tipo_servicio)}</span><span>${esc(s.modalidad)}</span><span>Serie ${esc(s.numero_serie)}</span>
-          ${s.hora_ingreso ? '<span class="res abierta">En atención</span>' : ''}</div>
+        <div class="met"><span><b>${esc(s.numero)}</b></span>${s.numero_visita > 1 ? `<span class="chip">Visita ${s.numero_visita}</span>` : ''}${s.soy_adjunto ? '<span class="chip">Vas como adjunto</span>' : ''}<span>${esc(s.tipo_servicio)}</span><span>${esc(s.modalidad)}</span><span>Serie ${esc(s.numero_serie)}</span>
+          ${s.hora_llegada ? '<span class="res abierta">En atención</span>' : ''}</div>
       </div></button>`;
   let html = '';
   if (pestanaServ === 'cerrados') {
-    const { data } = await sb.from('reportes').select('id, numero_visita, fecha_programada, hora_programada, resultado, cerrado_en, casos(numero, clientes(razon_social), sedes(distrito))')
-      .eq('tecnico_id', yo.id).not('cerrado_en', 'is', null).order('cerrado_en', { ascending: false }).limit(40);
+    const { data } = await sb.from('reportes').select('id, numero, numero_visita, fecha_programada, hora_programada, resultado, cerrado_en, casos(numero, clientes(razon_social), sedes(distrito))')
+      .eq('tecnico_id', yo.id).eq('cerrado', true).order('cerrado_en', { ascending: false }).limit(40);
     html = (data || []).length ? data.map((r) => `<button type="button" class="serv" data-rep="${r.id}">
         <div><div class="hora" style="font-size:22px">${fFecha(r.fecha_programada, { day: 'numeric', month: 'short' })}</div></div>
-        <div><div class="cli">${esc(r.casos?.clientes?.razon_social)}</div><div class="met"><b>${esc(r.casos?.numero)}</b><span>Visita ${r.numero_visita}</span><span class="res ${r.resultado}">${r.resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</span></div></div>
+        <div><div class="cli">${esc(r.casos?.clientes?.razon_social)}</div><div class="met"><b>${esc(r.casos?.numero)}</b><span>${esc(r.numero)}</span><span>Visita ${r.numero_visita}</span><span class="res ${r.resultado}">${r.resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</span></div></div>
       </button>`).join('') : '<div class="bloque vacio"><b>Aún no tienes reportes cerrados</b></div>';
   } else {
     const { data, error } = await sb.from('mis_servicios').select('*').order('fecha_programada').order('hora_programada');
@@ -1618,40 +1823,44 @@ async function pintarServicios() {
 // =====================================================================
 // REPORTE (técnico, por pasos)
 // =====================================================================
-const PASOS = ['Llegada', 'Trabajo', 'Repuestos', 'Fotos', 'Firmas', 'Cierre'];
+const PASOS = ['Llegada', 'Revisión', 'Trabajo', 'Repuestos', 'Archivos', 'Firmas', 'Cierre'];
 let rp = null;
 async function vistaReporte(id) {
   pintarVista(cargandoVista(4), 'reporte');
-  const { data: r, error } = await sb.from('reportes').select(`*, tecnico:perfiles!reportes_tecnico_id_fkey(nombre_completo), reporte_repuestos(*), reporte_fotos(*),
-    reporte_notas(*, autor:perfiles!reporte_notas_autor_id_fkey(nombre_completo)),
+  const { data: r, error } = await sb.from('reportes').select(`${SEL_VISITA},
     casos(id, numero, incidencia, telefono, clientes(razon_social), sedes(nombre, direccion, distrito, referencia), contactos(nombre, cargo),
-      equipos(numero_serie, modelo, cabezal_cantidad, lineas_maquina(nombre), modelos_cabezal(nombre)), tipos_servicio(nombre), modalidades(nombre))`).eq('id', id).maybeSingle();
+      equipos(numero_serie, modelo, cabezal_cantidad, lineas_maquina(nombre), modelos_cabezal(nombre)), tipos_servicio(nombre), modalidades(nombre),
+      modo:modos_servicio!casos_modo_servicio_id_fkey(nombre))`).eq('id', id).maybeSingle();
   if (error || !r) { pintarVista(`<div class="aviso error">${error ? esc(errMsg(error)) : 'Reporte no encontrado.'}</div>`, 'reporte'); return; }
-  const editable = !r.cerrado_en && r.tecnico_id === yo.id && tiene('tecnico');
+  const editable = !r.cerrado && r.tecnico_id === yo.id && tiene('tecnico');
   const c = r.casos;
   const cab = `<a href="${tiene('tecnico') ? '#/servicios' : '#/casos/' + c.id}" class="btn fantasma" style="margin-bottom:8px">‹ Volver</a>
     <div class="rep-cab">
       <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap"><span class="numero">${esc(c.numero)} · Visita ${r.numero_visita}</span>
         <span class="mute peq">${fFecha(r.fecha_programada)} · ${fHora(r.hora_programada)}</span></div>
+      <div class="peq mute">${r.numero ? 'Reporte ' + esc(r.numero) : 'El N° de reporte se genera al registrar la llegada'}${r.adjunto ? ` · Adjunto: ${esc(r.adjunto.nombre_completo)}` : ''}</div>
       <div style="font-weight:600;font-size:17px;margin-top:4px">${esc(c.clientes?.razon_social)}</div>
       <div>${esc(c.sedes?.direccion)} · ${esc(c.sedes?.distrito)}${c.sedes?.referencia ? ` <span class="mute">(${esc(c.sedes.referencia)})</span>` : ''}</div>
-      <details style="margin-top:8px"><summary class="peq" style="cursor:pointer;color:var(--accion);font-weight:600">Ver equipo e incidencia</summary>
+      <details style="margin-top:8px"><summary class="peq" style="cursor:pointer;color:var(--accion);font-weight:600">Ver equipo y motivo</summary>
         <dl class="datos"><div class="dato"><dt>Equipo</dt><dd>Serie ${esc(c.equipos?.numero_serie)} · ${esc(c.equipos?.modelo)}</dd></div>
         <div class="dato"><dt>Línea</dt><dd>${esc(c.equipos?.lineas_maquina?.nombre)}</dd></div>
         <div class="dato"><dt>Cabezales</dt><dd>${c.equipos?.cabezal_cantidad ? c.equipos.cabezal_cantidad + ' × ' : ''}${guion(c.equipos?.modelos_cabezal?.nombre)}</dd></div>
         <div class="dato"><dt>Servicio</dt><dd>${esc(c.tipos_servicio?.nombre)} · ${esc(c.modalidades?.nombre)}</dd></div>
+        <div class="dato"><dt>Garantía o facturado</dt><dd>${esc(c.modo?.nombre)}</dd></div>
         <div class="dato"><dt>Contacto</dt><dd>${esc(c.contactos?.nombre)} · <a href="tel:${esc(c.telefono)}">${esc(c.telefono)}</a></dd></div>
-        <div class="dato" style="grid-column:1/-1"><dt>Incidencia</dt><dd class="incidencia">${esc(c.incidencia)}</dd></div></dl></details>
+        <div class="dato" style="grid-column:1/-1"><dt>Motivo</dt><dd class="incidencia">${esc(c.incidencia)}</dd></div></dl></details>
     </div>`;
   if (!editable) {
-    pintarVista(`<div class="rep">${cab}<div class="bloque"><div class="bloque-cab"><h2>Reporte ${r.cerrado_en ? 'cerrado' : ''}</h2>
-      ${r.cerrado_en ? `<span class="res ${r.resultado}">${r.resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</span>` : ''}</div>${htmlReporteLectura(r)}</div></div>`, 'reporte');
+    const aviso = !r.cerrado && r.tecnico_adjunto_id === yo.id ? '<div class="aviso info" style="margin-bottom:14px">Vas como técnico adjunto: el reporte lo llena el técnico asignado. Tu nombre figura en él.</div>' : '';
+    pintarVista(`<div class="rep">${cab}${aviso}<div class="bloque"><div class="bloque-cab"><h2>Reporte ${r.cerrado ? 'cerrado' : 'en curso'}</h2>
+      ${r.cerrado ? `<span class="res ${r.resultado}">${r.resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</span>` : ''}</div>${htmlReporteLectura(r)}</div></div>`, 'reporte');
     activarVisitas($('#vista'), () => vistaReporte(id));
     cargarImagenes($('#vista'));
     return;
   }
-  rp = { r, paso: r.hora_ingreso ? (rp?.r?.id === id ? rp.paso : 1) : 0 };
+  rp = { r, paso: r.hora_llegada ? (rp?.r?.id === id ? rp.paso : 1) : 0 };
   pintarVista(`<div class="rep">${cab}
+    <div class="paso-t-movil" id="rp-paso-t"></div>
     <nav class="pasos" aria-label="Pasos del reporte" id="rp-pasos"></nav>
     <section class="bloque" id="rp-c"></section>
     <div class="rep-nav"><button class="btn" id="rp-ant">‹ Anterior</button><button class="btn prim" id="rp-sig">Siguiente ›</button></div>
@@ -1662,91 +1871,163 @@ async function vistaReporte(id) {
 }
 
 function pasoHecho(i) {
-  const r = rp.r;
-  return [!!r.hora_ingreso, !!(r.procedimiento?.trim() && r.conclusion?.trim()), (r.reporte_repuestos || []).length > 0,
-    (r.reporte_fotos || []).length > 0, !!(r.firma_operador_ruta && r.firma_cliente_ruta), !!r.cerrado_en][i];
+  const r = rp.r, adj = r.adjuntos || [];
+  return [!!r.hora_llegada, !!(r.estado_equipo && r.limpieza && r.estado_cabezales), !!(r.procedimiento?.trim() && r.conclusion?.trim()),
+    (r.reporte_repuestos || []).length > 0, adj.some((a) => a.tipo === 'foto_ingreso') && adj.some((a) => a.tipo === 'foto_salida'),
+    !!(r.firma_operador && r.firma_cliente), !!r.cerrado][i];
 }
 function pintarPasos() {
-  $('#rp-pasos').innerHTML = PASOS.map((p, i) => `<button type="button" data-i="${i}" class="${pasoHecho(i) ? 'hecho' : ''}" ${i === rp.paso ? 'aria-current="step"' : ''} ${!rp.r.hora_ingreso && i > 0 ? 'disabled' : ''}>
+  $('#rp-paso-t').textContent = `Paso ${rp.paso + 1} de ${PASOS.length}: ${PASOS[rp.paso]}`;
+  $('#rp-pasos').innerHTML = PASOS.map((p, i) => `<button type="button" data-i="${i}" class="${pasoHecho(i) ? 'hecho' : ''}" ${i === rp.paso ? 'aria-current="step"' : ''} ${!rp.r.hora_llegada && i > 0 ? 'disabled' : ''}>
     <span class="barra"></span><span class="nom">${i + 1}. ${p}</span></button>`).join('');
   $$('#rp-pasos [data-i]').forEach((b) => b.onclick = () => irPaso(+b.dataset.i));
   $('#rp-ant').classList.toggle('oculto', rp.paso === 0);
   $('#rp-sig').classList.toggle('oculto', rp.paso === PASOS.length - 1);
-  $('#rp-sig').disabled = !rp.r.hora_ingreso;
+  $('#rp-sig').disabled = !rp.r.hora_llegada;
 }
 function irPaso(i) {
   if (i < 0 || i >= PASOS.length) return;
-  if (i > 0 && !rp.r.hora_ingreso) return;
+  if (i > 0 && !rp.r.hora_llegada) return;
   rp.paso = i;
   pintarPasos();
-  [pasoLlegada, pasoTrabajo, pasoRepuestos, pasoFotos, pasoFirmas, pasoCierre][i]($('#rp-c'));
+  [pasoLlegada, pasoRevision, pasoTrabajo, pasoRepuestos, pasoArchivos, pasoFirmas, pasoCierre][i]($('#rp-c'));
   $('#rp-pasos').scrollIntoView({ block: 'nearest' });
 }
 async function recargarRp() {
-  const { data } = await sb.from('reportes').select('*, reporte_repuestos(*), reporte_fotos(*)').eq('id', rp.r.id).single();
+  const { data } = await sb.from('reportes').select('*, reporte_repuestos(*), adjuntos(*)').eq('id', rp.r.id).single();
   Object.assign(rp.r, data);
 }
 
 function pasoLlegada(b) {
   const r = rp.r;
-  if (r.hora_ingreso) {
-    b.innerHTML = `<div class="llegada"><div class="mute">Llegada registrada</div><div class="reloj">${fHoraTs(r.hora_ingreso)}</div>
-      <p class="mute">El caso pasó a En atención. Sigue con el trabajo.</p></div>`;
+  if (r.hora_llegada) {
+    b.innerHTML = `<div class="llegada"><div class="mute">Llegada registrada</div><div class="reloj">${fHoraTs(r.hora_llegada)}</div>
+      <p class="mute">Reporte ${esc(r.numero)}. El caso pasó a En atención.</p></div>`;
     return;
   }
-  b.innerHTML = `<div class="llegada"><div class="mute">Cuando estés en la sede del cliente</div><div class="reloj" id="rp-reloj">${fHoraTs(new Date())}</div>
+  b.innerHTML = `<div class="llegada"><div class="mute">Cuando estés en la sede del cliente</div><div class="reloj">${fHoraTs(new Date())}</div>
     <button class="btn prim grande" id="rp-lleg">Registrar llegada</button>
-    <p class="mute peq" style="margin-top:12px">Se guarda la hora exacta. Después podrás llenar el reporte.</p></div>`;
+    <p class="mute peq" style="margin-top:12px">Se guarda la hora exacta y se genera el N° de reporte. Las horas trabajadas se cuentan desde aquí.</p></div>`;
   $('#rp-lleg').onclick = (e) => ocupado(e.currentTarget, 'Registrando…', async () => {
-    const { error } = await sb.rpc('registrar_ingreso', { p_reporte: r.id });
+    const { error } = await sb.rpc('registrar_llegada', { p_reporte: r.id });
     if (error) return toast(errMsg(error), 'error');
-    await recargarRp(); toast('Llegada registrada'); irPaso(1);
+    toast('Llegada registrada'); rp.paso = 1; vistaReporte(r.id);
   });
+}
+
+// Guarda un campo del reporte y marca la hora.
+async function guardarCampoRp(k, v) {
+  const g = $('#rp-g'); if (g) g.textContent = 'Guardando…';
+  const { error } = await sb.from('reportes').update({ [k]: v === '' ? null : v }).eq('id', rp.r.id);
+  if (error) { if ($('#rp-g')) $('#rp-g').textContent = ''; toast(errMsg(error), 'error'); return false; }
+  rp.r[k] = v === '' ? null : v;
+  if ($('#rp-g')) $('#rp-g').textContent = 'Guardado ' + fHoraTs(new Date());
+  if ($('#rp-pasos')) pintarPasos();
+  return true;
+}
+
+function pasoRevision(b) {
+  const r = rp.r;
+  const grupo = (k, t, valores) => `<div class="campo" data-campo="${k}"><span class="etq">${t}</span><div class="opciones" data-g="${k}">${
+    Object.entries(valores).map(([v, n]) => `<button type="button" class="op" data-v="${v}" aria-pressed="${r[k] === v}">${n}</button>`).join('')}</div></div>`;
+  b.innerHTML = `<div class="bloque-cab"><h2>Revisión inicial</h2><span class="guardado" id="rp-g"></span></div>
+    <p class="mute peq" style="margin-bottom:14px">Estos datos sustentan la evaluación de la garantía: mantenimientos, tinta de terceros y condiciones eléctricas.</p>
+    <div class="pila">
+      ${grupo('estado_equipo', 'Estado del equipo', ETQ.estado_equipo)}
+      <div class="fila">
+        <div class="campo"><label for="rv-um">Último mantenimiento</label><input type="date" id="rv-um" data-k="ultimo_mantenimiento" value="${esc(r.ultimo_mantenimiento || '')}"></div>
+        <div class="campo"><label for="rv-op">Operador (quien usa la máquina)</label><input type="text" id="rv-op" data-k="operador" value="${esc(r.operador || '')}"></div>
+      </div>
+      ${grupo('limpieza', 'Limpieza del equipo', ETQ.limpieza)}
+      ${grupo('estado_cabezales', 'Cabezales', ETQ.estado_cabezales)}
+      ${grupo('sistema_proteccion', 'Sistema de protección', ETQ.sistema_proteccion)}
+      <div class="campo ${r.sistema_proteccion === 'otro' ? '' : 'oculto'}" id="rv-otro-c"><label for="rv-otro">¿Cuál?</label><input type="text" id="rv-otro" data-k="sistema_proteccion_otro" value="${esc(r.sistema_proteccion_otro || '')}"></div>
+      <div class="campo"><label for="rv-tinta">Tinta (marca o tipo)</label><input type="text" id="rv-tinta" data-k="tinta" value="${esc(r.tinta || '')}"></div>
+      <div class="campo"><span class="etq">Revisión de líneas (voltios)</span>
+        <div class="fila" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+          ${[['voltaje_ln', 'L+N'], ['voltaje_lt', 'L+T'], ['voltaje_nt', 'N+T']].map(([k, t]) => `<div class="campo" data-campo="${k}"><label for="rv-${k}" class="peq">${t}</label><input type="number" inputmode="decimal" step="0.1" min="0" id="rv-${k}" data-k="${k}" value="${esc(r[k] ?? '')}"></div>`).join('')}
+        </div></div>
+      <div class="campo"><label for="rv-fis">N° de reporte físico</label><input type="text" id="rv-fis" data-k="numero_fisico" value="${esc(r.numero_fisico || '')}">
+        <span class="ayuda">Solo si se usó el talonario de respaldo (sin señal).</span></div>
+    </div>`;
+  $$('[data-g]', b).forEach((g) => g.onclick = async (e) => {
+    const x = e.target.closest('.op'); if (!x) return;
+    const k = g.dataset.g;
+    if (await guardarCampoRp(k, x.dataset.v)) {
+      $$('.op', g).forEach((o) => o.setAttribute('aria-pressed', o === x));
+      if (k === 'sistema_proteccion') $('#rv-otro-c').classList.toggle('oculto', x.dataset.v !== 'otro');
+    }
+  });
+  $$('input[data-k]', b).forEach((i) => i.onchange = () => guardarCampoRp(i.dataset.k, i.value.trim()));
 }
 
 function pasoTrabajo(b) {
   const r = rp.r;
   const campos = [
-    ['revision_inicial', 'Revisión inicial', 'Cómo encontraste la máquina.', false],
-    ['procedimiento', 'Procedimiento', 'Qué hiciste, paso a paso.', true],
-    ['conclusion', 'Conclusión', 'Cómo quedó la máquina.', true],
-    ['recomendaciones', 'Recomendaciones', 'Qué debe hacer el cliente.', false],
+    ['procedimiento', 'Procedimiento', 'Lo que revisaste e hiciste, paso a paso.', true],
+    ['conclusion', 'Conclusión', 'La causa encontrada. Ej.: Damper dañado generaba falta de inyección.', true],
+    ['recomendaciones', 'Recomendaciones', 'Indicaciones para el cliente.', false],
   ];
-  b.innerHTML = `<div class="bloque-cab"><h2>Trabajo realizado</h2><span class="guardado" id="rp-g"></span></div><div class="pila">
+  b.innerHTML = `<div class="bloque-cab"><h2>Desarrollo</h2><span class="guardado" id="rp-g"></span></div><div class="pila">
     ${campos.map(([k, t, ph, req]) => `<div class="campo" data-campo="${k}"><label for="rp-${k}" class="${req ? 'req' : ''}">${t}</label>
       <textarea id="rp-${k}" data-k="${k}" placeholder="${ph}">${esc(r[k] || '')}</textarea></div>`).join('')}
-    <p class="mute peq">Se guarda solo mientras escribes. Procedimiento y conclusión son obligatorios para cerrar.</p></div>`;
-  // Un guardado con espera por campo: escribir en uno no cancela el del otro.
-  const guardarCampo = async (k, v) => {
-    const g = $('#rp-g'); if (g) g.textContent = 'Guardando…';
-    const { error } = await sb.from('reportes').update({ [k]: v || null }).eq('id', r.id);
-    if (error) { if ($('#rp-g')) $('#rp-g').textContent = ''; return toast(errMsg(error), 'error'); }
-    r[k] = v; if ($('#rp-g')) $('#rp-g').textContent = 'Guardado ' + fHoraTs(new Date()); if ($('#rp-pasos')) pintarPasos();
-  };
+    <p class="mute peq">Se guarda solo mientras escribes. Puedes dictar con el micrófono del teclado del celular.</p></div>`;
   $$('textarea[data-k]', b).forEach((t) => {
-    const lento = debounce(() => guardarCampo(t.dataset.k, t.value), 700);
+    const lento = debounce(() => guardarCampoRp(t.dataset.k, t.value), 700);
     t.oninput = () => { $('#rp-g').textContent = 'Sin guardar…'; lento(); };
-    t.onblur = () => { if (t.value !== (r[t.dataset.k] || '')) guardarCampo(t.dataset.k, t.value); };
+    t.onblur = () => { if (t.value !== (r[t.dataset.k] || '')) guardarCampoRp(t.dataset.k, t.value); };
   });
 }
 
 function pasoRepuestos(b) {
   const lst = rp.r.reporte_repuestos || [];
-  b.innerHTML = `<div class="bloque-cab"><h2>Repuestos usados</h2></div>
-    ${lst.length ? `<ul class="repuestos">${lst.map((x) => `<li><span><b>${esc(x.cantidad)}</b> × ${esc(x.descripcion)}</span><button class="btn mini peligro" data-q="${x.id}">Quitar</button></li>`).join('')}</ul>` : '<p class="mute" style="margin-bottom:12px">Sin repuestos. Si no usaste ninguno, pasa al siguiente paso.</p>'}
-    <form class="repuesto-form" id="rp-rf" novalidate>
-      <div class="campo" data-campo="desc"><label for="rp-rd">Repuesto</label><input id="rp-rd" type="text" placeholder="Ej. Dámper i3200"></div>
-      <div class="campo" data-campo="cant"><label for="rp-rc">Cant.</label><input id="rp-rc" type="number" min="1" step="1" value="1" inputmode="numeric"></div>
-      <button class="btn">Agregar</button></form>`;
+  const st = { repuesto: null, tipo: null };
+  b.innerHTML = `<div class="bloque-cab"><h2>Repuestos requeridos</h2></div>
+    ${lst.length ? `<ul class="repuestos">${lst.map((x) => `<li><span><b>${esc(x.cantidad)}</b> × ${esc(x.descripcion)}${x.codigo ? ` <span class="mute peq">(${esc(x.codigo)})</span>` : ''} <span class="chip">${ETQ.tipo_repuesto[x.tipo]}</span></span><button class="btn mini peligro" data-q="${x.id}">Quitar</button></li>`).join('')}</ul>`
+      : '<p class="mute" style="margin-bottom:12px">Sin repuestos. Si no hacen falta, pasa al siguiente paso.</p>'}
+    <form class="pila" id="rp-rf" novalidate>
+      <div class="campo" data-campo="desc"><span class="etq req">Repuesto</span><div id="rp-cb"></div>
+        <span class="ayuda">Elige del catálogo o escribe uno nuevo.</span></div>
+      <div class="fila">
+        <div class="campo" data-campo="cod"><label for="rp-cod">Código</label><input id="rp-cod" type="text"></div>
+        <div class="campo" data-campo="cant"><label for="rp-cant" class="req">Cantidad</label><input id="rp-cant" type="number" min="1" step="1" value="1" inputmode="numeric"></div>
+      </div>
+      <div class="campo" data-campo="tipo"><span class="etq req">Tipo</span><div class="opciones" id="rp-tipo">${Object.entries(ETQ.tipo_repuesto).map(([v, n]) => `<button type="button" class="op" data-v="${v}" aria-pressed="false">${n}</button>`).join('')}</div></div>
+      <div><button class="btn">Agregar repuesto</button></div>
+    </form>`;
+  const pintarElegido = () => {
+    const box = $('#rp-cb');
+    if (st.repuesto) {
+      box.innerHTML = `<div class="elegido"><div><div class="t">${esc(st.repuesto.descripcion)}</div><div class="mute peq">${st.repuesto.id ? (st.repuesto.consumible ? 'Consumible' : 'No consumible') : 'Escrito a mano'}</div></div><button type="button" class="btn mini" id="rp-camb">Cambiar</button></div>`;
+      $('#rp-camb').onclick = () => { st.repuesto = null; pintarElegido(); };
+      if (st.repuesto.codigo) $('#rp-cod').value = st.repuesto.codigo;
+      return;
+    }
+    combobox(box, {
+      placeholder: 'Busca en el catálogo de repuestos', etiqueta: 'Repuesto',
+      buscar: async (q) => { const n = normalizar(q); return CAT.repuestos.filter((x) => x.activo && (!n || normalizar(x.descripcion).includes(n) || normalizar(x.codigo).includes(n))).slice(0, 12); },
+      principal: (x) => esc(x.descripcion), secundario: (x) => `${x.codigo ? esc(x.codigo) + ' · ' : ''}${x.consumible ? 'Consumible' : 'No consumible'}`,
+      alElegir: (x) => { st.repuesto = x; pintarElegido(); },
+      crear: { texto: '+ Usar como repuesto escrito a mano', accion: (q) => { if (q) { st.repuesto = { descripcion: q }; pintarElegido(); } } },
+    });
+  };
+  pintarElegido();
+  $('#rp-tipo').onclick = (e) => { const x = e.target.closest('.op'); if (!x) return; st.tipo = x.dataset.v; $$('#rp-tipo .op').forEach((o) => o.setAttribute('aria-pressed', o === x)); };
   $('#rp-rf').onsubmit = async (e) => {
     e.preventDefault();
-    const d = $('#rp-rd').value.trim(), c = Number($('#rp-rc').value);
-    const er = {}; if (!d) er.desc = 'Escribe el repuesto.'; if (!(c > 0)) er.cant = 'Mayor a 0.';
+    const c = Number($('#rp-cant').value);
+    const er = {};
+    if (!st.repuesto) er.desc = 'Elige o escribe el repuesto.';
+    if (!(c > 0)) er.cant = 'Mayor a 0.';
+    if (!st.tipo) er.tipo = 'Elige si es Venta, Descarte o Garantía.';
     if (!pintarErrores(b, er)) return;
-    await ocupado($('#rp-rf button'), 'Agregando…', async () => {
-      const { error } = await sb.from('reporte_repuestos').insert({ reporte_id: rp.r.id, descripcion: d, cantidad: c });
+    await ocupado($('#rp-rf button:not([type])'), 'Agregando…', async () => {
+      const { error } = await sb.from('reporte_repuestos').insert({
+        reporte_id: rp.r.id, repuesto_id: st.repuesto.id || null, descripcion: st.repuesto.descripcion,
+        codigo: $('#rp-cod').value.trim() || null, cantidad: c, tipo: st.tipo,
+      });
       if (error) return toast(errMsg(error), 'error');
-      await recargarRp(); pasoRepuestos(b); pintarPasos(); $('#rp-rd').focus();
+      await recargarRp(); pasoRepuestos(b); pintarPasos();
     });
   };
   $$('[data-q]', b).forEach((x) => x.onclick = async () => {
@@ -1767,66 +2048,83 @@ async function comprimir(file) {
   } catch { return file; }
 }
 
-function pasoFotos(b) {
+function pasoArchivos(b) {
   const grupo = (t, titulo, ayuda) => `<div class="fotos-grupo" data-tipo="${t}">
-    <h3>${titulo}</h3><p class="mute peq">${ayuda}</p>
+    <h3>${titulo} <span class="req"></span></h3><p class="mute peq">${ayuda}</p>
     <div class="fotos-acc">
       <label class="btn">${IC.camara}Tomar foto<input type="file" accept="image/*" capture="environment" data-subir="${t}"></label>
       <label class="btn">${IC.galeria}Elegir varias<input type="file" accept="image/*" multiple data-subir="${t}"></label>
     </div>
     <div class="galeria" data-gal="${t}"></div></div>`;
-  b.innerHTML = `<div class="bloque-cab"><h2>Fotos</h2></div>
-    ${grupo('ingreso', 'Al llegar', 'Cómo encontraste la máquina.')}${grupo('salida', 'Al terminar', 'Cómo queda la máquina.')}`;
+  b.innerHTML = `<div class="bloque-cab"><h2>Fotos y adjuntos</h2></div>
+    <p class="mute peq" style="margin-bottom:14px">Al menos una foto de ingreso y una de salida son obligatorias para cerrar el reporte.</p>
+    ${grupo('foto_ingreso', 'Fotos de ingreso', 'Cómo encontraste la máquina.')}${grupo('foto_salida', 'Fotos de salida', 'Cómo queda la máquina.')}
+    <div class="fotos-grupo" data-tipo="otro"><h3>Otros archivos</h3><p class="mute peq">Más fotos, videos o documentos.</p>
+      <div class="fotos-acc" style="grid-template-columns:1fr"><label class="btn">${IC.galeria}Adjuntar archivos<input type="file" multiple accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx" data-subir="otro"></label></div>
+      <ul class="repuestos" data-otros></ul></div>`;
   const pintarGal = async () => {
-    for (const t of ['ingreso', 'salida']) {
-      const fs = (rp.r.reporte_fotos || []).filter((f) => f.tipo === t);
-      const g = $(`[data-gal="${t}"]`, b);
-      g.innerHTML = fs.length ? fs.map((f) => `<div class="ft"><img alt="Foto" data-src="${esc(f.ruta)}"><button type="button" class="quitar" data-qf="${f.id}" aria-label="Quitar foto">×</button></div>`).join('') : '<span class="mute peq" style="grid-column:1/-1">Todavía no hay fotos.</span>';
+    const adj = rp.r.adjuntos || [];
+    for (const t of ['foto_ingreso', 'foto_salida']) {
+      const fs = adj.filter((f) => f.tipo === t);
+      $(`[data-gal="${t}"]`, b).innerHTML = fs.length ? fs.map((f) => `<div class="ft"><img alt="Foto" data-src="${esc(f.ruta)}"><button type="button" class="quitar" data-qf="${f.id}" aria-label="Quitar foto">×</button></div>`).join('') : '<span class="mute peq" style="grid-column:1/-1">Todavía no hay fotos.</span>';
     }
+    const ot = adj.filter((f) => f.tipo === 'otro');
+    $('[data-otros]', b).innerHTML = ot.length ? ot.map((f) => `<li><span>${esc(f.nombre_archivo || f.ruta.split('/').pop())} <span class="mute peq">${esc(f.tipo_mime || '')}</span></span><button type="button" class="btn mini peligro" data-qf="${f.id}">Quitar</button></li>`).join('') : '<li class="mute peq" style="border:0">Sin otros archivos.</li>';
     cargarImagenes(b);
   };
   pintarGal();
   $$('input[data-subir]', b).forEach((inp) => inp.onchange = async () => {
     const t = inp.dataset.subir, files = [...inp.files]; inp.value = '';
     if (!files.length) return;
-    const g = $(`[data-gal="${t}"]`, b);
-    g.querySelector('.mute')?.remove();
-    const tiles = files.map((f) => { const d = document.createElement('div'); d.className = 'ft'; d.innerHTML = `<img alt=""><div class="cargando"><span class="spin"></span></div>`; d.querySelector('img').src = URL.createObjectURL(f); g.appendChild(d); return d; });
+    let tiles = [];
+    if (t !== 'otro') {
+      const g = $(`[data-gal="${t}"]`, b);
+      g.querySelector('.mute')?.remove();
+      tiles = files.map((f) => { const d = document.createElement('div'); d.className = 'ft'; d.innerHTML = `<img alt=""><div class="cargando"><span class="spin"></span></div>`; d.querySelector('img').src = URL.createObjectURL(f); g.appendChild(d); return d; });
+    } else toast(`Subiendo ${files.length} archivo(s)…`, 'ok', 2000);
     let fallos = 0;
     await Promise.all(files.map(async (f, i) => {
-      const blob = await comprimir(f);
-      const ruta = `${rp.r.id}/${t}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
-      const up = await sb.storage.from('reportes').upload(ruta, blob, { contentType: 'image/jpeg' });
-      if (up.error) { fallos++; tiles[i].classList.add('fallo'); return; }
-      const { error } = await sb.from('reporte_fotos').insert({ reporte_id: rp.r.id, tipo: t, ruta });
-      if (error) { fallos++; tiles[i].classList.add('fallo'); }
+      const imagen = /^image\//.test(f.type);
+      const blob = imagen ? await comprimir(f) : f;
+      const ext = imagen ? 'jpg' : (f.name.split('.').pop() || 'bin').toLowerCase();
+      const ruta = `${rp.r.id}/${t}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      const up = await sb.storage.from('reportes').upload(ruta, blob, { contentType: imagen ? 'image/jpeg' : (f.type || 'application/octet-stream') });
+      if (up.error) { fallos++; tiles[i]?.classList.add('fallo'); return; }
+      const { error } = await sb.from('adjuntos').insert({ reporte_id: rp.r.id, tipo: t, ruta, nombre_archivo: f.name, tipo_mime: imagen ? 'image/jpeg' : f.type || null });
+      if (error) { fallos++; tiles[i]?.classList.add('fallo'); }
     }));
     await recargarRp(); pintarGal(); pintarPasos();
-    if (fallos) toast(`${fallos} foto(s) no se pudieron subir. Inténtalo de nuevo.`, 'error'); else toast(files.length === 1 ? 'Foto subida' : `${files.length} fotos subidas`);
+    if (fallos) toast(`${fallos} archivo(s) no se pudieron subir. Inténtalo de nuevo.`, 'error'); else toast(files.length === 1 ? 'Archivo subido' : `${files.length} archivos subidos`);
   });
   b.addEventListener('click', async (e) => {
     const q = e.target.closest('[data-qf]'); if (!q) return;
-    if (!(await confirmar('Quitar foto', 'La foto se quitará del reporte.', { ok: 'Quitar', peligro: true }))) return;
-    const { error } = await sb.from('reporte_fotos').delete().eq('id', q.dataset.qf);
+    if (!(await confirmar('Quitar archivo', 'El archivo se quitará del reporte.', { ok: 'Quitar', peligro: true }))) return;
+    const { error } = await sb.from('adjuntos').delete().eq('id', q.dataset.qf);
     if (error) return toast(errMsg(error), 'error');
     await recargarRp(); pintarGal(); pintarPasos();
   });
 }
 
+const FK = {
+  operador: { ruta: 'firma_operador', nombre: 'nombre_operador_firma' },
+  cliente: { ruta: 'firma_cliente', nombre: 'nombre_cliente_firma' },
+};
 function pasoFirmas(b) {
   const r = rp.r;
-  b.innerHTML = `<div class="bloque-cab"><h2>Firmas</h2></div>
-    <div class="aviso info" style="margin-bottom:18px">El documento pide que el operador y el cliente firmen en el celular. Son obligatorias para cerrar como Resuelto.</div>
+  const P = yo.parametros || {};
+  b.innerHTML = `<div class="bloque-cab"><h2>Conformidad</h2></div>
+    <div class="aviso info" style="margin-bottom:12px;display:block"><b>${esc(P.texto_conformidad || 'Con el VB° doy la conformidad de que el servicio se realizó tal como indica este informe')}</b>
+      ${P.texto_legal ? `<div class="peq" style="margin-top:6px">${esc(P.texto_legal)}</div>` : ''}</div>
+    <p class="mute peq" style="margin-bottom:18px">Las dos firmas, cada una con su nombre, son obligatorias para cerrar el reporte.</p>
     <div class="pila" data-firma="operador" style="margin-bottom:28px"></div>
     <div class="pila" data-firma="cliente"></div>`;
   const TXT = {
-    operador: ['Operador de la máquina', 'La persona del cliente que usa la máquina día a día.'],
-    cliente: ['Responsable del cliente', 'Quien da conformidad por la empresa (jefe, encargado o dueño).'],
+    operador: ['Operador del equipo', 'La persona del cliente que usa la máquina día a día.'],
+    cliente: ['Cliente o administrador', 'Quien da conformidad por la empresa (jefe, encargado o dueño).'],
   };
-  // Cada firma se pinta sola: guardar una no borra lo que ya se dibujó en la otra.
   const pintarUna = (k) => {
     const sec = $(`[data-firma="${k}"]`, b);
-    const ruta = r[`firma_${k}_ruta`], nombre = r[`firma_${k}_nombre`] || '';
+    const ruta = r[FK[k].ruta], nombre = r[FK[k].nombre] || '';
     sec.innerHTML = `<div><h3>${TXT[k][0]}</h3><p class="mute peq">${TXT[k][1]}</p></div>
       <div class="campo" data-campo="nombre"><label for="f-${k}-n" class="req">Nombre de quien firma</label><input id="f-${k}-n" type="text" value="${esc(nombre)}"></div>
       ${ruta ? `<div class="firma-guardada"><img alt="Firma" data-src="${esc(ruta)}"></div><div><button type="button" class="btn mini" data-refirmar>Firmar de nuevo</button></div>`
@@ -1834,13 +2132,13 @@ function pasoFirmas(b) {
         <div style="display:flex;gap:8px"><button type="button" class="btn" data-limpiar>Borrar</button><button type="button" class="btn prim" data-gfirma>Guardar firma</button></div>`}`;
     if (ruta) {
       cargarImagenes(sec);
-      $('[data-refirmar]', sec).onclick = () => { r[`firma_${k}_ruta`] = null; pintarUna(k); };
+      $('[data-refirmar]', sec).onclick = () => { r[FK[k].ruta] = null; pintarUna(k); };
       $('input', sec).onchange = async (e) => {
         const v = e.target.value.trim();
-        if (!v) { e.target.value = r[`firma_${k}_nombre`] || ''; return; }
-        const { error } = await sb.from('reportes').update({ [`firma_${k}_nombre`]: v }).eq('id', r.id);
+        if (!v) { e.target.value = r[FK[k].nombre] || ''; return; }
+        const { error } = await sb.from('reportes').update({ [FK[k].nombre]: v }).eq('id', r.id);
         if (error) return toast(errMsg(error), 'error');
-        r[`firma_${k}_nombre`] = v; toast('Nombre actualizado');
+        r[FK[k].nombre] = v; toast('Nombre actualizado');
       };
       return;
     }
@@ -1855,16 +2153,16 @@ function pasoFirmas(b) {
     cv.onpointerup = cv.onpointercancel = () => { dibujando = false; };
     $('[data-limpiar]', sec).onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); trazos = 0; $('.ph', sec).style.display = ''; };
     $('[data-gfirma]', sec).onclick = (e) => ocupado(e.currentTarget, 'Guardando…', async () => {
-      const nombre = $('input', sec).value.trim();
-      const er = {}; if (!nombre) er.nombre = 'Escribe el nombre.'; if (!trazos) er.trazo = 'Falta la firma.';
+      const nom = $('input', sec).value.trim();
+      const er = {}; if (!nom) er.nombre = 'Escribe el nombre.'; if (!trazos) er.trazo = 'Falta la firma.';
       if (!pintarErrores(sec, er)) return;
       const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
       const ruta2 = `${r.id}/firma-${k}-${Date.now()}.png`;
       const up = await sb.storage.from('reportes').upload(ruta2, blob, { contentType: 'image/png' });
       if (up.error) return toast(errMsg(up.error), 'error');
-      const { error } = await sb.from('reportes').update({ [`firma_${k}_nombre`]: nombre, [`firma_${k}_ruta`]: ruta2 }).eq('id', r.id);
+      const { error } = await sb.from('reportes').update({ [FK[k].nombre]: nom, [FK[k].ruta]: ruta2 }).eq('id', r.id);
       if (error) return toast(errMsg(error), 'error');
-      r[`firma_${k}_nombre`] = nombre; r[`firma_${k}_ruta`] = ruta2;
+      r[FK[k].nombre] = nom; r[FK[k].ruta] = ruta2;
       toast('Firma guardada'); pintarUna(k); pintarPasos();
     });
   };
@@ -1872,45 +2170,47 @@ function pasoFirmas(b) {
 }
 
 function pasoCierre(b) {
-  const r = rp.r;
+  const r = rp.r, adj = r.adjuntos || [];
   let resultado = null;
   const items = [
-    ['Llegada registrada', !!r.hora_ingreso, true],
+    ['Llegada registrada', !!r.hora_llegada, true],
+    ['Revisión inicial', !!(r.estado_equipo && r.limpieza && r.estado_cabezales), false],
     ['Procedimiento', !!r.procedimiento?.trim(), true],
     ['Conclusión', !!r.conclusion?.trim(), true],
-    ['Fotos de ingreso', (r.reporte_fotos || []).some((f) => f.tipo === 'ingreso'), false],
-    ['Fotos de salida', (r.reporte_fotos || []).some((f) => f.tipo === 'salida'), false],
-    ['Firma del operador', !!r.firma_operador_ruta, 'resuelto'],
-    ['Firma del responsable', !!r.firma_cliente_ruta, 'resuelto'],
+    ['Foto de ingreso', adj.some((f) => f.tipo === 'foto_ingreso'), true],
+    ['Foto de salida', adj.some((f) => f.tipo === 'foto_salida'), true],
+    ['Firma del operador', !!r.firma_operador, true],
+    ['Firma del cliente', !!r.firma_cliente, true],
   ];
+  const faltan = items.filter(([, ok, req]) => req && !ok);
   const pintar = () => {
     b.innerHTML = `<div class="bloque-cab"><h2>Resultado y cierre</h2></div>
-    <ul class="verif" style="margin-bottom:20px">${items.map(([t, ok, req]) => `<li class="${ok ? 'si' : req === true || (req === 'resuelto' && resultado === 'resuelto') ? 'no' : 'op-n'}">
-      <span class="ic">${ok ? '✓' : '!'}</span><span>${t}${!ok && req === 'resuelto' ? ' <span class="mute peq">(obligatoria si es Resuelto)</span>' : ''}${!ok && !req ? ' <span class="mute peq">(recomendado)</span>' : ''}</span></li>`).join('')}</ul>
+    <ul class="verif" style="margin-bottom:12px">${items.map(([t, ok, req]) => `<li class="${ok ? 'si' : req ? 'no' : 'op-n'}">
+      <span class="ic">${ok ? '✓' : '!'}</span><span>${t}${!ok && !req ? ' <span class="mute peq">(recomendado)</span>' : ''}</span></li>`).join('')}</ul>
+    <p class="mute peq" style="margin-bottom:18px">Llegada ${fHoraTs(r.hora_llegada)} · la salida se registra al cerrar (${fHoraTs(new Date())}).</p>
+    ${faltan.length ? `<div class="aviso error" style="margin-bottom:16px">Para cerrar falta: ${faltan.map(([t]) => t.toLowerCase()).join(', ')}.</div>` : ''}
     <div class="pila">
       <div class="campo" data-campo="resultado"><span class="etq req">¿Cómo quedó el servicio?</span>
         <div class="opciones" id="rp-res"><button type="button" class="op" data-v="resuelto" aria-pressed="${resultado === 'resuelto'}">Resuelto</button>
         <button type="button" class="op" data-v="pendiente" aria-pressed="${resultado === 'pendiente'}">Pendiente</button></div>
-        <span class="ayuda">Pendiente: hace falta otra visita (por ejemplo, para cambiar una pieza).</span></div>
-      ${resultado === 'pendiente' ? `<div class="campo" data-campo="req"><label class="req" for="rp-req">Qué se requiere para continuar</label><textarea id="rp-req" placeholder="Ej. Cambiar el cabezal: se cotiza al cliente.">${esc(b._req || '')}</textarea></div>` : ''}
-      <div><button class="btn prim grande" id="rp-cerrar" ${resultado ? '' : 'disabled'}>Cerrar reporte</button></div>
-      <p class="mute peq">Al cerrar, el reporte queda bloqueado: solo se podrán agregar notas adicionales.</p>
+        <span class="ayuda">Pendiente: hace falta otra visita (por ejemplo, piezas). El Coordinador la programará; no la acuerdes con el cliente.</span></div>
+      ${resultado === 'pendiente' ? `<div class="campo" data-campo="req"><label class="req" for="rp-req">Qué se requiere</label><textarea id="rp-req" placeholder="Ej. Cabezal i3200 nuevo.">${esc(b._req || '')}</textarea></div>` : ''}
+      <div><button class="btn prim grande" id="rp-cerrar" ${resultado && !faltan.length ? '' : 'disabled'}>Guardar y cerrar</button></div>
+      <p class="mute peq">Al cerrar, el reporte ya no se puede modificar: solo se agregan notas adicionales.</p>
     </div>`;
     $('#rp-res').onclick = (e) => { const x = e.target.closest('.op'); if (!x) return; b._req = $('#rp-req')?.value || b._req; resultado = x.dataset.v; pintar(); };
     const rq = $('#rp-req'); if (rq) rq.oninput = () => { b._req = rq.value; };
     $('#rp-cerrar').onclick = async (e) => {
       const boton = e.currentTarget;
       const req = $('#rp-req')?.value.trim() || '';
-      const er = {};
-      if (resultado === 'pendiente' && !req) er.req = 'Indica qué se requiere.';
-      if (resultado === 'resuelto' && !(r.firma_operador_ruta && r.firma_cliente_ruta)) er.resultado = 'Para cerrar como Resuelto faltan las firmas: vuelve al paso 5.';
-      if (!(r.procedimiento?.trim() && r.conclusion?.trim())) er.resultado = 'Completa el procedimiento y la conclusión en el paso 2.';
-      if (!pintarErrores(b, er)) return;
-      if (!(await confirmar('Cerrar reporte', `Se cerrará la visita ${r.numero_visita} como <b>${resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</b>. Después no podrás editarla.`, { ok: 'Cerrar reporte' }))) return;
+      if (!pintarErrores(b, resultado === 'pendiente' && !req ? { req: 'Indica qué se requiere.' } : {})) return;
+      if (!(await confirmar('Guardar y cerrar', `Se cerrará el reporte ${esc(r.numero)} como <b>${resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</b>. Después nadie podrá modificarlo.`, { ok: 'Guardar y cerrar' }))) return;
       await ocupado(boton, 'Cerrando…', async () => {
         const { error } = await sb.rpc('cerrar_reporte', { p_reporte: r.id, p_resultado: resultado, p_requerimiento: req || null });
         if (error) return pintarErrores(b, { resultado: errMsg(error) });
-        toast('Reporte cerrado'); rp = null; location.hash = '#/servicios';
+        toast('Reporte cerrado. Generando el PDF y enviándolo al cliente…');
+        const id = r.id; rp = null; location.hash = '#/servicios';
+        reportePdf(id, true).then((x) => avisarEnvios(x.envios)).catch((er) => toast('El reporte quedó cerrado, pero el PDF no se generó: ' + er.message, 'error'));
       });
     };
   };
@@ -1921,8 +2221,9 @@ function pasoCierre(b) {
 // ADMINISTRACIÓN
 // =====================================================================
 function subnavAdmin(act) {
-  const t = [['#/admin/clientes', 'Clientes', true]];
-  if (esGerente()) t.push(['#/admin/catalogos', 'Catálogos'], ['#/admin/usuarios', 'Usuarios y roles']);
+  const t = [['#/admin/clientes', 'Clientes']];
+  if (esGerente()) t.push(['#/admin/catalogos', 'Catálogos'], ['#/admin/parametros', 'Parámetros'], ['#/admin/usuarios', 'Usuarios y roles']);
+  if (tiene('superadmin')) t.push(['#/admin/consulta', 'Permisos de consulta']);
   return `<div class="cabecera"><div><h1>Administración</h1></div></div>
     <nav class="subnav">${t.map(([h, n]) => `<a href="${h}" ${act === h ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
 }
@@ -1930,8 +2231,8 @@ function subnavAdmin(act) {
 // Formularios de registros (cliente, sede, contacto, equipo)
 const ESQUEMAS = {
   cliente: { tabla: 'clientes', titulo: 'cliente', campos: [
-    ['razon_social', 'Razón social', 'text', true], ['ruc', 'RUC', 'text', true, '11 dígitos'], ['telefono', 'Teléfono', 'tel'], ['email', 'Correo', 'email'],
-    ['soporte_vigente', 'Tiene soporte técnico vigente', 'check'] ] },
+    ['razon_social', 'Razón social', 'text', true], ['ruc', 'RUC', 'text', false, 'Opcional. Si lo escribes, 11 dígitos'], ['telefono', 'Teléfono', 'tel'], ['email', 'Correo', 'email'],
+    ['soporte_vigente', 'Tiene garantía de soporte técnico vigente (consultado con Ventas)', 'check'] ] },
   sede: { tabla: 'sedes', titulo: 'sede', campos: [
     ['nombre', 'Nombre de la sede', 'text', true, 'Ej. Planta Ate'], ['direccion', 'Dirección', 'text', true], ['distrito', 'Distrito', 'text', true],
     ['referencia', 'Referencia', 'text'], ['principal', 'Es la sede principal', 'check'] ] },
@@ -2007,10 +2308,10 @@ async function vistaAdminClientes() {
   if (error) { $('#ac').innerHTML = `<div class="aviso error">${esc(errMsg(error))}</div>`; return; }
   const pintar = () => {
     const q = normalizar($('#ac-q').value);
-    const l = (data || []).filter((c) => !q || normalizar(c.razon_social).includes(q) || c.ruc.startsWith(q));
-    $('#ac').innerHTML = l.length ? `<div class="tabla-env"><table class="tabla"><thead><tr><th>Cliente</th><th>RUC</th><th>Soporte</th><th>Sedes</th><th>Equipos</th><th></th></tr></thead>
+    const l = (data || []).filter((c) => !q || normalizar(c.razon_social).includes(q) || (c.ruc || '').startsWith(q));
+    $('#ac').innerHTML = l.length ? `<div class="tabla-env" style="overflow-x:auto"><table class="tabla"><thead><tr><th>Cliente</th><th>RUC</th><th>Soporte</th><th>Sedes</th><th>Equipos</th><th></th></tr></thead>
       <tbody>${l.map((c) => `<tr class="clic" data-cli="${c.id}"><td><b style="font-weight:600">${esc(c.razon_social)}</b>${c.activo ? '' : ' <span class="chip">Inactivo</span>'}<div class="mute peq">${guion(c.telefono)}</div></td>
-        <td>${esc(c.ruc)}</td><td>${c.soporte_vigente ? 'Vigente' : '<span class="mute">No</span>'}</td><td>${c.sedes?.[0]?.count ?? 0}</td><td>${c.equipos?.[0]?.count ?? 0}</td>
+        <td>${guion(c.ruc)}</td><td>${c.soporte_vigente ? 'Vigente' : '<span class="mute">No</span>'}</td><td>${c.sedes?.[0]?.count ?? 0}</td><td>${c.equipos?.[0]?.count ?? 0}</td>
         <td style="text-align:right"><span class="btn mini">Abrir</span></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="bloque vacio"><b>No hay clientes con ese texto</b></div>';
     $$('#ac [data-cli]').forEach((tr) => tr.onclick = () => { location.hash = '#/admin/clientes/' + tr.dataset.cli; });
@@ -2031,6 +2332,14 @@ async function vistaFichaCliente(id) {
   ]);
   if (!c.data) { pintarVista(subnavAdmin('#/admin/clientes') + '<div class="aviso error">Cliente no encontrado.</div>', 'ficha'); return; }
   const cli = c.data, sedes = s.data || [], contactos = k.data || [], equipos = e.data || [];
+  const hist = { casos: [], reportes: [] };
+  if (pestanaCli === 'historial') {
+    const [hc, hr] = await Promise.all([
+      sb.from('casos_lista').select('*').eq('cliente_id', id).order('creado_en', { ascending: false }),
+      sb.from('reportes_lista').select('*').eq('cliente_id', id).order('fecha_programada', { ascending: false }),
+    ]);
+    hist.casos = hc.data || []; hist.reportes = hr.data || [];
+  }
   const sedeNom = (sid) => sedes.find((x) => x.id === sid)?.nombre || '—';
   const tabla = {
     sedes: () => sedes.length ? `<table class="tabla"><thead><tr><th>Sede</th><th>Dirección</th><th>Distrito</th><th></th></tr></thead><tbody>${sedes.map((x) => `<tr>
@@ -2039,47 +2348,73 @@ async function vistaFichaCliente(id) {
     contactos: () => contactos.length ? `<table class="tabla"><thead><tr><th>Nombre</th><th>Cargo</th><th>Teléfono</th><th>Correo</th><th></th></tr></thead><tbody>${contactos.map((x) => `<tr>
       <td><b style="font-weight:600">${esc(x.nombre)}</b>${x.activo ? '' : ' <span class="chip">Inactivo</span>'}</td><td>${guion(x.cargo)}</td><td>${guion(x.telefono)}</td><td>${guion(x.email)}</td>
       <td style="text-align:right"><button class="btn mini" data-ed="contacto" data-id="${x.id}">Editar</button></td></tr>`).join('')}</tbody></table>` : '<div class="vacio"><b>Sin contactos</b></div>',
+    historial: () => historialHtml(hist.casos, hist.reportes),
     equipos: () => equipos.length ? `<table class="tabla"><thead><tr><th>Serie</th><th>Línea y modelo</th><th>Cabezales</th><th>Sede</th><th>Instalación</th><th></th></tr></thead><tbody>${equipos.map((x) => `<tr>
       <td><b style="font-weight:600">${esc(x.numero_serie)}</b>${x.activo ? '' : ' <span class="chip">Inactivo</span>'}</td><td>${esc(x.lineas_maquina?.nombre)}<div class="mute peq">${esc(x.modelo)}</div></td>
       <td>${x.cabezal_cantidad ? x.cabezal_cantidad + ' × ' : ''}${guion(x.modelos_cabezal?.nombre)}</td><td>${esc(sedeNom(x.sede_id))}</td><td>${x.fecha_instalacion ? fFecha(x.fecha_instalacion) : '—'}</td>
-      <td style="text-align:right"><button class="btn mini" data-ed="equipo" data-id="${x.id}">Editar</button></td></tr>`).join('')}</tbody></table>` : '<div class="vacio"><b>Sin equipos</b></div>',
+      <td style="text-align:right;white-space:nowrap"><button class="btn mini fantasma" data-hist="${x.id}">Historial</button> <button class="btn mini" data-ed="equipo" data-id="${x.id}">Editar</button></td></tr>`).join('')}</tbody></table>` : '<div class="vacio"><b>Sin equipos</b></div>',
   };
   pintarVista(subnavAdmin('#/admin/clientes') + `
     <a href="#/admin/clientes" class="btn fantasma" style="margin-bottom:8px">‹ Todos los clientes</a>
-    <section class="bloque"><div class="bloque-cab"><div><h2>${esc(cli.razon_social)}</h2><div class="mute">RUC ${esc(cli.ruc)}${cli.activo ? '' : ' · Inactivo'}</div></div>
+    <section class="bloque"><div class="bloque-cab"><div><h2>${esc(cli.razon_social)}</h2><div class="mute">${cli.ruc ? 'RUC ' + esc(cli.ruc) : 'Sin RUC'}${cli.activo ? '' : ' · Inactivo'}</div></div>
       <button class="btn" id="fc-ed">Editar datos</button></div>
       <dl class="datos"><div class="dato"><dt>Teléfono</dt><dd>${guion(cli.telefono)}</dd></div><div class="dato"><dt>Correo</dt><dd>${guion(cli.email)}</dd></div>
       <div class="dato"><dt>Soporte vigente</dt><dd>${cli.soporte_vigente ? 'Sí' : 'No'}${cli.soporte_verificado_en ? `<div class="mute peq">Verificado ${fFechaHora(cli.soporte_verificado_en)}</div>` : ''}</dd></div></dl></section>
     <section class="bloque">
       <div class="bloque-cab" style="margin-bottom:0"><nav class="subnav" style="margin:0;border:0" role="tablist">
-        ${[['sedes', `Sedes (${sedes.length})`], ['contactos', `Contactos (${contactos.length})`], ['equipos', `Equipos (${equipos.length})`]].map(([t, n]) => `<button role="tab" data-t="${t}" aria-selected="${pestanaCli === t}">${n}</button>`).join('')}</nav>
-        <button class="btn prim mini" id="fc-add">+ Agregar</button></div>
+        ${[['sedes', `Sedes (${sedes.length})`], ['contactos', `Contactos (${contactos.length})`], ['equipos', `Equipos (${equipos.length})`], ['historial', 'Historial']].map(([t, n]) => `<button role="tab" data-t="${t}" aria-selected="${pestanaCli === t}">${n}</button>`).join('')}</nav>
+        ${pestanaCli === 'historial' ? '' : '<button class="btn prim mini" id="fc-add">+ Agregar</button>'}</div>
       <div id="fc-t" style="overflow-x:auto;border-top:1px solid var(--linea);margin:0 -20px -20px">${tabla[pestanaCli]()}</div></section>`, 'ficha');
   const recargar = () => vistaFichaCliente(id);
   $$('[data-t]').forEach((b) => b.onclick = () => { pestanaCli = b.dataset.t; recargar(); });
   $('#fc-ed').onclick = async () => { if (await editarRegistro('cliente', cli)) recargar(); };
   const tipoDe = { sedes: 'sede', contactos: 'contacto', equipos: 'equipo' };
-  $('#fc-add').onclick = async () => { if (await editarRegistro(tipoDe[pestanaCli], { cliente_id: id, principal: pestanaCli === 'sedes' && !sedes.length }, { sedes })) recargar(); };
+  if ($('#fc-add')) $('#fc-add').onclick = async () => { if (await editarRegistro(tipoDe[pestanaCli], { cliente_id: id, principal: pestanaCli === 'sedes' && !sedes.length }, { sedes })) recargar(); };
+  $$('[data-hist]').forEach((b) => b.onclick = async () => {
+    const eq = equipos.find((x) => x.id === b.dataset.hist);
+    const [hc, hr] = await Promise.all([
+      sb.from('casos_lista').select('*').eq('equipo_id', eq.id).order('creado_en', { ascending: false }),
+      sb.from('reportes_lista').select('*').eq('equipo_id', eq.id).order('fecha_programada', { ascending: false }),
+    ]);
+    dialogo({ titulo: `Historial del equipo ${eq.numero_serie}`, ancho: 760, cuerpo: historialHtml(hc.data || [], hr.data || []) });
+  });
   $$('[data-ed]').forEach((b) => b.onclick = async () => {
     const t = b.dataset.ed, lista = { sede: sedes, contacto: contactos, equipo: equipos }[t];
     if (await editarRegistro(t, lista.find((x) => x.id === b.dataset.id), { sedes })) recargar();
   });
 }
 
+// Historial: casos y reportes (de un cliente o de un equipo)
+function historialHtml(casos, reportes) {
+  if (!casos.length) return '<div class="vacio"><b>Sin casos todavía</b></div>';
+  return `<div style="padding:16px 20px">${casos.map((c) => {
+    const rs = reportes.filter((r) => r.caso_id === c.id).sort((a, b) => a.numero_visita - b.numero_visita);
+    return `<div class="tarjeta-datos" style="margin-bottom:10px" data-estado="${c.estado}">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><a href="#/casos/${c.id}" class="num" style="font-size:18px;text-decoration:none">${esc(c.numero)}</a>${badge(c.estado)}</div>
+      <div class="mute peq">${fFechaHora(c.creado_en)} · ${esc(c.tipo_servicio)} · Serie ${esc(c.numero_serie)} · ${esc(c.modo_servicio)}</div>
+      ${rs.length ? `<ul class="repuestos" style="margin:8px 0 0">${rs.map((r) => `<li><span><b>${esc(r.numero || 'Visita ' + r.numero_visita)}</b> · ${fFecha(r.fecha_programada)} · ${esc(r.tecnico)}${r.conclusion ? `<div class="mute peq">${esc(r.conclusion)}</div>` : ''}</span>
+        ${r.cerrado ? `<span class="res ${r.resultado}">${r.resultado === 'resuelto' ? 'Resuelto' : 'Pendiente'}</span>` : '<span class="res abierta">Abierta</span>'}</li>`).join('')}</ul>` : '<p class="mute peq" style="margin-top:6px">Sin visitas.</p>'}
+    </div>`;
+  }).join('')}</div>`;
+}
+
 // ---------------- Catálogos ----------------
 const CATALOGOS = [
   ['canales', 'Canales', 'Por dónde llega el pedido.'], ['tipos_servicio', 'Tipos de servicio', ''], ['modalidades', 'Modalidades', 'Dónde se atiende.'],
   ['modos_servicio', 'Modos de servicio', 'Quién paga. La sugerencia automática usa los tres nombres iniciales: no los renombres.'],
-  ['motivos_espera', 'Motivos de espera', ''], ['lineas_maquina', 'Líneas de máquina', ''], ['modelos_cabezal', 'Modelos de cabezal', ''],
+  ['motivos_espera', 'Motivos de espera', 'El motivo "Otro" pide detalle.'], ['lineas_maquina', 'Líneas de máquina', ''], ['modelos_cabezal', 'Modelos de cabezal', ''],
+  ['repuestos', 'Repuestos', 'Código, descripción y si es consumible (no cubierto por la garantía).'],
 ];
 let catSel = 'canales';
 async function vistaCatalogos() {
   await cargarCatalogos();
   const info = CATALOGOS.find((c) => c[0] === catSel);
+  const sel = `<div class="opciones" id="cat-sel" style="margin-bottom:16px">${CATALOGOS.map(([t, n]) => `<button type="button" class="op" data-c="${t}" aria-pressed="${t === catSel}">${n}</button>`).join('')}</div>`;
+  const cab = `<div class="bloque-cab"><div><h2>${info[1]}</h2>${info[2] ? `<p class="mute peq">${esc(info[2])}</p>` : ''}</div></div>`;
+  if (catSel === 'repuestos') return vistaRepuestos(sel, cab);
   const lst = CAT[catSel];
-  pintarVista(subnavAdmin('#/admin/catalogos') + `
-    <div class="opciones" id="cat-sel" style="margin-bottom:16px">${CATALOGOS.map(([t, n]) => `<button type="button" class="op" data-c="${t}" aria-pressed="${t === catSel}">${n}</button>`).join('')}</div>
-    <section class="bloque"><div class="bloque-cab"><div><h2>${info[1]}</h2>${info[2] ? `<p class="mute peq">${esc(info[2])}</p>` : ''}</div></div>
+  pintarVista(subnavAdmin('#/admin/catalogos') + sel + `
+    <section class="bloque">${cab}
       <div>${lst.map((x, i) => `<div class="cat-fila ${x.activo ? '' : 'inactivo'}" data-id="${x.id}">
         <div class="ord"><button type="button" data-mov="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir">↑</button><button type="button" data-mov="1" ${i === lst.length - 1 ? 'disabled' : ''} aria-label="Bajar">↓</button></div>
         <input type="text" value="${esc(x.nombre)}" aria-label="Nombre">
@@ -2112,7 +2447,171 @@ async function vistaCatalogos() {
   };
 }
 
+function vistaRepuestos(sel, cab) {
+  const lst = CAT.repuestos;
+  pintarVista(subnavAdmin('#/admin/catalogos') + sel + `
+    <section class="bloque">${cab}
+      <div class="tabla-env" style="overflow-x:auto;margin:0 -20px;border:0;border-radius:0"><table class="tabla"><thead><tr><th>Código</th><th>Descripción</th><th>Consumible</th><th>Activo</th></tr></thead>
+      <tbody>${lst.map((x) => `<tr data-id="${x.id}" class="${x.activo ? '' : 'mute'}">
+        <td><input type="text" data-k="codigo" value="${esc(x.codigo || '')}" placeholder="Sin código" aria-label="Código" style="min-height:38px"></td>
+        <td><input type="text" data-k="descripcion" value="${esc(x.descripcion)}" aria-label="Descripción" style="min-height:38px"></td>
+        <td><label class="check"><input type="checkbox" data-k="consumible" ${x.consumible ? 'checked' : ''}>${x.consumible ? 'Sí' : 'No'}</label></td>
+        <td><label class="interruptor"><input type="checkbox" data-k="activo" ${x.activo ? 'checked' : ''}></label></td></tr>`).join('')}</tbody></table></div>
+      <form id="rep-nuevo" class="pila" style="margin-top:16px" novalidate>
+        <div class="fila"><div class="campo" data-campo="c"><label for="rep-c">Código</label><input id="rep-c" type="text"></div>
+        <div class="campo" data-campo="d"><label for="rep-d" class="req">Descripción</label><input id="rep-d" type="text"></div></div>
+        <label class="check"><input type="checkbox" id="rep-con">Es consumible (no lo cubre la garantía del equipo)</label>
+        <div><button class="btn prim">Agregar repuesto</button></div></form>
+    </section>`, 'catalogos');
+  $('#cat-sel').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) { catSel = b.dataset.c; vistaCatalogos(); } };
+  $$('tr[data-id] [data-k]').forEach((i) => i.onchange = async () => {
+    const k = i.dataset.k, v = i.type === 'checkbox' ? i.checked : (i.value.trim() || null);
+    if (k === 'descripcion' && !v) { vistaCatalogos(); return; }
+    const { error } = await sb.from('repuestos').update({ [k]: v }).eq('id', i.closest('tr').dataset.id);
+    if (error) { toast(errMsg(error), 'error'); vistaCatalogos(); return; }
+    toast('Repuesto actualizado'); if (i.type === 'checkbox') vistaCatalogos();
+  });
+  $('#rep-nuevo').onsubmit = async (e) => {
+    e.preventDefault();
+    const d = $('#rep-d').value.trim();
+    if (!pintarErrores(e.target, d ? {} : { d: 'Escribe la descripción.' })) return;
+    const { error } = await sb.from('repuestos').insert({ empresa_id: yo.empresa_id, codigo: $('#rep-c').value.trim() || null, descripcion: d, consumible: $('#rep-con').checked });
+    if (error) return pintarErrores(e.target, { d: errMsg(error) });
+    toast('Repuesto agregado'); vistaCatalogos();
+  };
+}
+
+// ---------------- Permisos del rol consulta (superadmin) ----------------
+async function vistaPermisosConsulta() {
+  const { data, error } = await sb.from('empresas').select('id, nombre, permisos_consulta').order('nombre');
+  const R = [['casos', 'Casos'], ['reportes', 'Reportes'], ['clientes', 'Clientes y equipos']];
+  pintarVista(subnavAdmin('#/admin/consulta') + (error ? `<div class="aviso error">${esc(errMsg(error))}</div>` : `
+    <p class="mute" style="margin-bottom:14px">Qué puede ver el rol consulta en cada empresa. Siempre es solo lectura.</p>
+    <div class="tabla-env" style="overflow-x:auto"><table class="tabla"><thead><tr><th>Empresa</th>${R.map(([, n]) => `<th>${n}</th>`).join('')}</tr></thead>
+    <tbody>${data.map((e) => `<tr data-emp="${e.id}"><td><b style="font-weight:600">${esc(e.nombre)}</b></td>${R.map(([k]) => `<td><label class="interruptor"><input type="checkbox" data-k="${k}" ${e.permisos_consulta?.[k] ? 'checked' : ''}></label></td>`).join('')}</tr>`).join('')}</tbody></table></div>`), 'consulta');
+  $$('tr[data-emp] input').forEach((i) => i.onchange = async () => {
+    const tr = i.closest('tr'), permisos = {};
+    $$('input', tr).forEach((x) => { permisos[x.dataset.k] = x.checked; });
+    const { error: e } = await sb.rpc('definir_permisos_consulta', { p_empresa: tr.dataset.emp, p_permisos: permisos });
+    if (e) { toast(errMsg(e), 'error'); i.checked = !i.checked; return; }
+    toast('Permisos actualizados');
+  });
+}
+
+// ---------------- Parámetros de la empresa ----------------
+async function vistaParametros() {
+  const { data: emp } = await sb.from('empresas').select('parametros').eq('id', yo.empresa_id).single();
+  const P = emp?.parametros || {};
+  const campo = (k, t, tipo, ayuda) => `<div class="campo" data-campo="${k}"><label for="pa-${k}">${t}</label>
+    ${tipo === 'area' ? `<textarea id="pa-${k}" data-k="${k}">${esc(P[k] ?? '')}</textarea>` : `<input id="pa-${k}" data-k="${k}" type="${tipo}" value="${esc(P[k] ?? '')}">`}
+    ${ayuda ? `<span class="ayuda">${ayuda}</span>` : ''}</div>`;
+  pintarVista(subnavAdmin('#/admin/parametros') + `
+    <form class="bloque pila" id="f-par" novalidate style="max-width:760px">
+      <h2>Parámetros de ${esc(yo.empresa)}</h2>
+      <div class="fila">
+        ${campo('formato_caso', 'Formato del N° de caso', 'text', '{AAAA} = año; {NNNNN} = correlativo con 5 dígitos.')}
+        ${campo('formato_reporte', 'Formato del N° de reporte', 'text', 'Por confirmar con el área técnica.')}
+      </div>
+      <div class="fila">
+        ${campo('garantia_meses', 'Garantía del equipo (meses)', 'number', 'Desde la fecha de instalación.')}
+        ${campo('plazo_misma_falla_horas', 'Plazo de misma falla (horas)', 'number', 'Desde el cierre del caso.')}
+      </div>
+      ${campo('tarifa_no_cubierta', 'Tarifa de servicio no cubierto', 'text')}
+      <div class="campo"><span class="etq">Envío del reporte al cliente</span>
+        <label class="check"><input type="checkbox" data-k="envio_correo" ${P.envio_correo !== false ? 'checked' : ''}>Por correo</label>
+        <label class="check"><input type="checkbox" data-k="envio_whatsapp" ${P.envio_whatsapp === true ? 'checked' : ''}>Por WhatsApp <span class="mute peq">(necesita la cuenta de WhatsApp Business configurada)</span></label></div>
+      ${campo('texto_conformidad', 'Texto de conformidad del reporte', 'area')}
+      ${campo('texto_legal', 'Texto legal del reporte', 'area')}
+      <h3 style="margin-top:8px">Datos de la empresa para el PDF</h3>
+      <div class="campo"><span class="etq">Logo</span>
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+          <div id="pa-logo-vista" class="mute peq">${P.pdf?.logo ? 'Cargando…' : 'Sin logo'}</div>
+          <label class="btn mini">Subir logo (PNG o JPG)<input type="file" id="pa-logo" accept="image/png,image/jpeg" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+        </div></div>
+      <div class="fila">
+        ${['direccion', 'telefonos', 'correos', 'redes'].map((k) => `<div class="campo"><label for="pdf-${k}">${{ direccion: 'Dirección', telefonos: 'Teléfonos', correos: 'Correos', redes: 'Redes' }[k]}</label>
+          <input id="pdf-${k}" data-pdf="${k}" type="text" value="${esc(P.pdf?.[k] ?? '')}"></div>`).join('')}
+      </div>
+      <div><button class="btn prim" id="pa-guardar">Guardar parámetros</button></div>
+    </form>`, 'parametros');
+  let logo = P.pdf?.logo || null;
+  const verLogo = async () => {
+    if (!logo) return;
+    const { data } = await sb.storage.from('empresas').createSignedUrl(logo, 3600);
+    $('#pa-logo-vista').innerHTML = data?.signedUrl ? `<img src="${data.signedUrl}" alt="Logo" style="max-height:56px;max-width:180px;border:1px solid var(--linea);border-radius:6px;padding:4px;background:#fff">` : 'Sin logo';
+  };
+  verLogo();
+  $('#pa-logo').onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > 1024 * 1024) return toast('El logo debe pesar menos de 1 MB', 'error');
+    const ruta = `${yo.empresa_id}/logo-${Date.now()}.${f.type === 'image/png' ? 'png' : 'jpg'}`;
+    const { error } = await sb.storage.from('empresas').upload(ruta, f, { contentType: f.type });
+    if (error) return toast(errMsg(error), 'error');
+    logo = ruta; verLogo(); toast('Logo subido: guarda los parámetros para usarlo en el PDF');
+  };
+  $('#f-par').onsubmit = (e) => {
+    e.preventDefault();
+    ocupado($('#pa-guardar'), 'Guardando…', async () => {
+      const cambios = {};
+      $$('[data-k]', e.target).forEach((i) => { cambios[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? Number(i.value) : i.value.trim(); });
+      cambios.pdf = { logo };
+      $$('[data-pdf]', e.target).forEach((i) => { cambios.pdf[i.dataset.pdf] = i.value.trim() || null; });
+      const { data, error } = await sb.rpc('actualizar_parametros', { p_empresa: yo.empresa_id, p_cambios: cambios });
+      if (error) return toast(errMsg(error), 'error');
+      yo.parametros = data; toast('Parámetros guardados');
+    });
+  };
+}
+
 // ---------------- Usuarios y roles ----------------
+// Crea el usuario con la Edge Function "usuarios" (usa la clave de servicio en el servidor).
+function dialogoNuevoUsuario(roles) {
+  const hoy = hoyLima();
+  const d = dialogo({
+    titulo: 'Nuevo usuario', ancho: 600,
+    cuerpo: `<div class="pila">
+      <div class="campo" data-campo="nombre_completo"><label class="req" for="nu-n">Nombre completo</label><input id="nu-n" type="text"></div>
+      <div class="fila"><div class="campo" data-campo="email"><label class="req" for="nu-e">Correo</label><input id="nu-e" type="email"></div>
+        <div class="campo"><label for="nu-t">Teléfono</label><input id="nu-t" type="tel"></div></div>
+      <div class="campo" data-campo="password"><label for="nu-p">Contraseña</label><input id="nu-p" type="text" placeholder="Vacío: se genera una temporal"></div>
+      <div class="campo" data-campo="roles"><span class="etq">Roles</span><div class="opciones" id="nu-r">${roles.map((r) => `<button type="button" class="op" data-cod="${r.codigo}" aria-pressed="false">${esc(r.nombre)}</button>`).join('')}</div></div>
+      <div class="fila"><div class="campo"><label for="nu-d">Desde</label><input id="nu-d" type="date" value="${hoy}"></div>
+        <div class="campo"><label for="nu-h">Hasta</label><input id="nu-h" type="date"><span class="ayuda">Vacío: sin fecha de fin (por ejemplo, el Coordinador del mes termina el último día).</span></div></div>
+    </div>`,
+    pie: `<button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn prim" data-ok>Crear usuario</button>`,
+  });
+  $('#nu-r', d).onclick = (e) => { const b = e.target.closest('.op'); if (b) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); };
+  $('[data-ok]', d).onclick = (e) => ocupado(e.currentTarget, 'Creando…', async () => {
+    const desde = $('#nu-d', d).value || hoy, hasta = $('#nu-h', d).value || null;
+    const body = {
+      nombre_completo: $('#nu-n', d).value.trim(), email: $('#nu-e', d).value.trim(), telefono: $('#nu-t', d).value.trim() || null,
+      password: $('#nu-p', d).value || undefined,
+      roles: $$('#nu-r .op[aria-pressed="true"]', d).map((b) => ({ codigo: b.dataset.cod, desde, hasta })),
+    };
+    const er = {};
+    if (!body.nombre_completo) er.nombre_completo = 'Escribe el nombre.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) er.email = 'Escribe un correo válido.';
+    if (!body.roles.length) er.roles = 'Elige al menos un rol.';
+    if (!pintarErrores(d, er)) return;
+    const { data, error } = await sb.functions.invoke('usuarios', { body });
+    if (error) {
+      let m = error.message; let campos = null;
+      try { const j = await error.context.json(); m = j.error || m; campos = j.errores; } catch {}
+      if (/Failed to send|fetch/i.test(m)) m = 'No responde la función usuarios. ¿Está corriendo `npx supabase functions serve`?';
+      return pintarErrores(d, campos || { email: m });
+    }
+    d.close();
+    if (data.password_temporal) {
+      dialogo({ titulo: 'Usuario creado', cuerpo: `<p>Comparte estos datos con <b>${esc(body.nombre_completo)}</b>. La contraseña no se vuelve a mostrar.</p>
+        <div class="tarjeta-datos" style="margin-top:12px"><dl class="datos"><div class="dato"><dt>Correo</dt><dd>${esc(data.email)}</dd></div>
+        <div class="dato"><dt>Contraseña temporal</dt><dd class="num" style="font-size:20px">${esc(data.password_temporal)}</dd></div></dl></div>`,
+        pie: '<button type="button" class="btn prim" data-cerrar>Listo</button>' });
+    } else toast('Usuario creado');
+    vistaUsuarios();
+  });
+}
+
 async function vistaUsuarios() {
   pintarVista(subnavAdmin('#/admin/usuarios') + cargandoVista(4), 'usuarios');
   const hoy = hoyLima();
@@ -2123,7 +2622,9 @@ async function vistaUsuarios() {
   if (error) { pintarVista(subnavAdmin('#/admin/usuarios') + `<div class="aviso error">${esc(errMsg(error))}</div>`, 'usuarios'); return; }
   const vig = (a) => a.desde <= hoy && (!a.hasta || a.hasta >= hoy);
   pintarVista(subnavAdmin('#/admin/usuarios') + `
-    <div class="aviso info" style="margin-bottom:16px">Los usuarios nuevos se crean en Supabase Studio → Authentication (necesita la clave de servicio, que nunca va en el navegador). Aquí se asignan y terminan roles.</div>
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
+      <p class="mute">Cada rol tiene fecha de inicio y de fin; al vencer deja de dar permisos.</p>
+      <button class="btn prim" id="u-nuevo">+ Nuevo usuario</button></div>
     <div class="tabla-env" style="overflow-x:auto"><table class="tabla"><thead><tr><th>Usuario</th><th>Roles (vigencia)</th><th></th></tr></thead><tbody>
     ${(perfiles || []).map((p) => `<tr><td><b style="font-weight:600">${esc(p.nombre_completo)}</b><div class="mute peq">${esc(p.email)}</div></td>
       <td>${(p.usuario_roles || []).sort((a, b) => b.desde.localeCompare(a.desde)).map((a) => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
@@ -2132,6 +2633,7 @@ async function vistaUsuarios() {
         ${vig(a) && a.roles?.codigo !== 'superadmin' ? `<button class="btn mini fantasma" data-fin="${a.id}" data-desde="${a.desde}">Quitar desde hoy</button>` : ''}</div>`).join('') || '<span class="mute">Sin roles</span>'}</td>
       <td style="text-align:right"><button class="btn mini" data-asig="${p.id}" data-nom="${esc(p.nombre_completo)}" data-emp="${p.empresa_id}">Asignar rol</button></td></tr>`).join('')}
     </tbody></table></div>`, 'usuarios');
+  $('#u-nuevo').onclick = () => dialogoNuevoUsuario((roles || []).filter((r) => r.activo && (tiene('superadmin') || r.codigo !== 'superadmin')));
   $$('[data-fin]').forEach((b) => b.onclick = async () => {
     if (!(await confirmar('Quitar rol', 'El usuario pierde este rol a partir de hoy. El historial se conserva.', { ok: 'Quitar rol', peligro: true }))) return;
     const q = b.dataset.desde >= hoy ? sb.from('usuario_roles').delete().eq('id', b.dataset.fin) : sb.from('usuario_roles').update({ hasta: sumarDias(hoy, -1) }).eq('id', b.dataset.fin);
