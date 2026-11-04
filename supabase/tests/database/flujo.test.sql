@@ -82,6 +82,8 @@ begin
   perform public.registrar_llegada(p_reporte, now() - interval '2 hours');
   update public.reportes
   set procedimiento = 'Limpieza y cambio de damper', conclusion = 'Damper dañado generaba falta de inyección',
+      estado_equipo = 'operativo', estado_cabezales = 'bueno', tinta = 'Original', limpieza = 'limpio',
+      sistema_proteccion = 'ups', voltaje_ln = 220, voltaje_lt = 220, voltaje_nt = 1,
       firma_operador = p_reporte || '/firma-operador.png', nombre_operador_firma = 'Luis Huamán',
       firma_cliente  = p_reporte || '/firma-cliente.png',  nombre_cliente_firma  = 'María Quispe'
   where id = p_reporte;
@@ -155,7 +157,7 @@ select lives_ok(
      set numero_fisico = '004512', estado_equipo = 'inoperativo', ultimo_mantenimiento = current_date - 200,
          limpieza = 'sucio', estado_cabezales = 'regular', sistema_proteccion = 'estabilizador', tinta = 'Original',
          voltaje_ln = 220, voltaje_lt = 220, voltaje_nt = 1.5, operador = 'Luis Huamán',
-         procedimiento = 'Limpieza de cabezal', conclusion = 'Cabezal dañado'
+         procedimiento = 'Limpieza profunda de cabezal', conclusion = 'Cabezal dañado'
      where id = pg_temp.v('r1') $$,
   'El técnico llena la revisión inicial y el desarrollo');
 

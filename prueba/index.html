@@ -1829,7 +1829,7 @@ async function vistaReporte(id) {
   pintarVista(cargandoVista(4), 'reporte');
   const { data: r, error } = await sb.from('reportes').select(`${SEL_VISITA},
     casos(id, numero, incidencia, telefono, clientes(razon_social), sedes(nombre, direccion, distrito, referencia), contactos(nombre, cargo),
-      equipos(numero_serie, modelo, cabezal_cantidad, lineas_maquina(nombre), modelos_cabezal(nombre)), tipos_servicio(nombre), modalidades(nombre),
+      equipos(numero_serie, modelo, cabezal_cantidad, lineas_maquina(nombre), modelos_cabezal(nombre)), tipos_servicio(nombre), modalidades(nombre, remota),
       modo:modos_servicio!casos_modo_servicio_id_fkey(nombre))`).eq('id', id).maybeSingle();
   if (error || !r) { pintarVista(`<div class="aviso error">${error ? esc(errMsg(error)) : 'Reporte no encontrado.'}</div>`, 'reporte'); return; }
   const editable = !r.cerrado && r.tecnico_id === yo.id && tiene('tecnico');
@@ -2171,16 +2171,20 @@ function pasoFirmas(b) {
 
 function pasoCierre(b) {
   const r = rp.r, adj = r.adjuntos || [];
+  const pres = !r.casos?.modalidades?.remota; // en remoto no se piden fotos, firmas, voltajes, limpieza ni protección
   let resultado = null;
   const items = [
     ['Llegada registrada', !!r.hora_llegada, true],
-    ['Revisión inicial', !!(r.estado_equipo && r.limpieza && r.estado_cabezales), false],
-    ['Procedimiento', !!r.procedimiento?.trim(), true],
+    ['Estado del equipo y de los cabezales', !!(r.estado_equipo && r.estado_cabezales), true],
+    ['Tinta', !!r.tinta?.trim(), true],
+    ['Limpieza y sistema de protección', !!(r.limpieza && r.sistema_proteccion && (r.sistema_proteccion !== 'otro' || r.sistema_proteccion_otro?.trim())), pres],
+    ['Voltajes L+N, L+T y N+T', [r.voltaje_ln, r.voltaje_lt, r.voltaje_nt].every((x) => x !== null && x !== ''), pres],
+    ['Procedimiento (mínimo 20 caracteres)', (r.procedimiento?.trim().length || 0) >= 20, true],
     ['Conclusión', !!r.conclusion?.trim(), true],
-    ['Foto de ingreso', adj.some((f) => f.tipo === 'foto_ingreso'), true],
-    ['Foto de salida', adj.some((f) => f.tipo === 'foto_salida'), true],
-    ['Firma del operador', !!r.firma_operador, true],
-    ['Firma del cliente', !!r.firma_cliente, true],
+    ['Foto de ingreso', adj.some((f) => f.tipo === 'foto_ingreso'), pres],
+    ['Foto de salida', adj.some((f) => f.tipo === 'foto_salida'), pres],
+    ['Firma del operador', !!r.firma_operador, pres],
+    ['Firma del cliente', !!r.firma_cliente, pres],
   ];
   const faltan = items.filter(([, ok, req]) => req && !ok);
   const pintar = () => {
