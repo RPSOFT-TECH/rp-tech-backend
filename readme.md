@@ -196,7 +196,11 @@ Si es otra falla o venció el plazo, se registra un caso nuevo con `caso_origen_
 ### Reglas en la base
 
 - Un reporte cerrado no se modifica, para ningún rol. Solo se le agregan notas.
-- Para cerrar el reporte: llegada, procedimiento, conclusión, al menos una foto de ingreso y una de salida, y las dos firmas con nombre.
+- Para cerrar el reporte (`cerrar_reporte` dice en un solo mensaje todo lo que falta):
+  - siempre: llegada, estado del equipo, estado de los cabezales, tinta, procedimiento (mínimo 20 caracteres) y conclusión;
+  - presencial y en taller, además: limpieza, sistema de protección (y cuál, si es "otro"), voltajes L+N, L+T y N+T, una foto de ingreso, una de salida y las dos firmas con nombre;
+  - remoto: sin fotos, firmas, voltajes, limpieza ni protección. Qué modalidad es remota lo dice `modalidades.remota`.
+  - Opcionales: último mantenimiento, operador, recomendaciones y repuestos.
 - Notas, historial de estados y posventas solo admiten inserción.
 - Nadie cierra un caso en el que fue técnico o técnico adjunto de alguna visita.
 - Los roles vencidos no dan permisos.
