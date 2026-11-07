@@ -7,3 +7,7 @@
 .env.local
 .env.*.local
 functions/.env
+
+# Secretos de las funciones por ambiente (produccion, pruebas): nunca al repo
+functions/.env.*
+!functions/.env.example
