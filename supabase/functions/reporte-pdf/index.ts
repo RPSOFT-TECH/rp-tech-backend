@@ -11,7 +11,7 @@
 // =========================================================
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import { generarPdf } from "./pdf.ts";
-import { correoValido, enviarCorreo, enviarWhatsApp, type ResultadoEnvio } from "./envio.ts";
+import { correoValido, elegirConfig, enviarCorreo, enviarWhatsApp, type ResultadoEnvio } from "./envio.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -111,7 +111,10 @@ Deno.serve(async (req) => {
     const resumen = `Reporte ${r.numero} del caso ${c.numero} (${c.equipos?.lineas_maquina?.nombre ?? ""} serie ${c.equipos?.numero_serie ?? ""}). Resultado: ${r.resultado === "resuelto" ? "Resuelto" : "Pendiente"}.`;
     if (P.envio_correo !== false) {
       const para = cuerpo.para || c.contactos?.email || c.clientes?.email || null;
+      // Servidor de correo de la empresa (si lo configuró en la app) o el de Supabase.
+      const { data: smtpEmpresa } = await admin.rpc("correo_config_envio", { p_empresa: r.empresa_id });
       envios.push(await enviarCorreo({
+        config: elegirConfig(smtpEmpresa),
         para,
         asunto: `${empresa?.nombre ?? "RP-TECH"} · Reporte de servicio ${r.numero}`,
         texto: `Estimado(a) ${c.contactos?.nombre ?? "cliente"}:\n\nAdjuntamos el reporte de servicio técnico.\n${resumen}\n\n${empresa?.nombre ?? ""}`,

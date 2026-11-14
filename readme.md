@@ -240,6 +240,7 @@ supabase.functions.invoke('reporte-pdf', { body: { reporte_id, enviar: true, par
 ```
 
 - **Correo:** al contacto del caso o, si no tiene, al correo del cliente. Por SMTP: en local llega a Mailpit (http://127.0.0.1:54324); en la nube, al proveedor que configures.
+- **Servidor de correo desde la app:** el Gerente lo configura en Administración → Parámetros → Correo de envío (servidor, puerto, usuario, contraseña, remitente y copia) y lo prueba con "Enviar correo de prueba" (Edge Function `correo-prueba`). Se guarda en la tabla `config_correo`; la contraseña va cifrada en Supabase Vault y la app nunca la vuelve a leer. Si la empresa no configuró nada, se usan los secretos `SMTP_*` de abajo.
 - **WhatsApp:** preparado con la API de WhatsApp Cloud de Meta. Se activa con el parámetro `envio_whatsapp` y los secretos `WHATSAPP_TOKEN` y `WHATSAPP_PHONE_ID`. Meta cobra por conversación.
 - Cada envío queda en `envios_reporte` (solo inserción), con su estado: enviado, error o no configurado.
 
@@ -249,7 +250,7 @@ supabase.functions.invoke('reporte-pdf', { body: { reporte_id, enviar: true, par
 npx supabase functions serve
 ```
 
-**En la nube:** `npx supabase functions deploy reporte-pdf` y `npx supabase functions deploy usuarios`, y los secretos con `npx supabase secrets set SMTP_HOST=... SMTP_PORT=465 SMTP_USER=... SMTP_PASS=... CORREO_REMITENTE="Nombre <correo>"`.
+**En la nube:** `npx supabase db push` (crea `config_correo`), `npx supabase functions deploy reporte-pdf`, `npx supabase functions deploy correo-prueba` y `npx supabase functions deploy usuarios`, y los secretos con `npx supabase secrets set SMTP_HOST=... SMTP_PORT=465 SMTP_USER=... SMTP_PASS=... CORREO_REMITENTE="Nombre <correo>"`.
 
 ### Crear usuarios
 

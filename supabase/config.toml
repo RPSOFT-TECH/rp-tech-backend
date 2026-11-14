@@ -431,6 +431,11 @@ verify_jwt = true
 enabled = true
 verify_jwt = true
 
+# Correo de prueba con el servidor de la empresa (Administración → Parámetros)
+[functions.correo-prueba]
+enabled = true
+verify_jwt = true
+
 # ---------------------------------------------------------------------------
 # Ajustes por proyecto en la nube. "npx supabase config push --remote=<ref>"
 # toma lo de arriba y, encima, lo del bloque cuyo project_id coincide.
