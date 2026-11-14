@@ -265,6 +265,21 @@ Si no se envía contraseña, devuelve una temporal para entregarla al usuario.
 
 El Gerente sube el logo al bucket privado `empresas` (`<empresa_id>/logo.png`) y guarda su ruta en el parámetro `pdf.logo`, junto con dirección, teléfonos, correos y redes.
 
+El PDF sigue el formato del reporte físico de la empresa (tamaño carta):
+
+- **Página 1:** el formulario con encabezado (logo al centro y logos de marcas a los lados), datos del cliente, revisión inicial con casillas, procedimiento, conclusión, recomendaciones, repuestos, información de la labor y las dos firmas. El pie lleva teléfonos, correos, dirección y redes.
+- **Anexo:** fotos de ingreso y de salida, y el texto que no entró en los recuadros (procedimiento largo, más de 4 repuestos).
+
+Parámetros opcionales dentro de `pdf`:
+
+| Clave | Qué es |
+| --- | --- |
+| `marcas` | Ruta (o lista de dos rutas: izquierda y derecha) de la imagen con los logos de marcas, en el bucket `empresas` |
+| `color` | Color de acento en hexadecimal (por defecto `#8a3d8f`, morado) |
+| `color_oscuro` | Color de las franjas superior e inferior (por defecto `#3a3a47`) |
+
+El PDF se genera una vez por reporte y se reutiliza; los reportes cerrados antes del cambio conservan el formato anterior.
+
 ### Rol ventas
 
 Inactivo. Cuando el superadmin lo active, consulta casos, clientes y equipos (la garantía) en solo lectura.

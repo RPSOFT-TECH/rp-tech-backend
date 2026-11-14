@@ -79,16 +79,20 @@ Deno.serve(async (req) => {
   let bytes: Uint8Array | null = ruta ? await bajar(ruta) : null;
   if (!bytes) {
     const fotos = (t: string) => Promise.all((r.adjuntos ?? []).filter((a: any) => a.tipo === t).slice(0, 8).map((a: any) => bajar(a.ruta)));
-    const [ing, sal, fo, fc, logo] = await Promise.all([
+    // Franja de logos de marcas: una ruta o una lista [izquierda, derecha] en el bucket "empresas".
+    const rutasMarcas: string[] = (Array.isArray(P.pdf?.marcas) ? P.pdf.marcas : [P.pdf?.marcas]).filter(Boolean).slice(0, 2);
+    const [ing, sal, fo, fc, logo, marcas] = await Promise.all([
       fotos("foto_ingreso"), fotos("foto_salida"), bajar(r.firma_operador), bajar(r.firma_cliente),
       // El logo lo sube el Gerente al bucket "empresas" (<empresa_id>/logo.png).
       P.pdf?.logo ? bajar(P.pdf.logo, "empresas") : Promise.resolve(null),
+      Promise.all(rutasMarcas.map((ruta) => bajar(ruta, "empresas"))),
     ]);
     bytes = await generarPdf({
       empresa: { nombre: empresa?.nombre ?? "", ruc: empresa?.ruc ?? null, parametros: P },
       reporte: r, caso: c, repuestos: r.reporte_repuestos ?? [],
       fotosIngreso: ing.filter(Boolean) as Uint8Array[], fotosSalida: sal.filter(Boolean) as Uint8Array[],
       firmaOperador: fo, firmaCliente: fc, logo,
+      marcas: marcas.filter(Boolean) as Uint8Array[],
     });
     ruta = `${r.id}/${nombreArchivo}`;
     const subida = await admin.storage.from("reportes").upload(ruta, new Blob([bytes], { type: "application/pdf" }), { contentType: "application/pdf", upsert: true });
