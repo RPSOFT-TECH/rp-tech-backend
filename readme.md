@@ -240,6 +240,7 @@ supabase.functions.invoke('reporte-pdf', { body: { reporte_id, enviar: true, par
 ```
 
 - **Correo:** al contacto del caso o, si no tiene, al correo del cliente. Por SMTP: en local llega a Mailpit (http://127.0.0.1:54324); en la nube, al proveedor que configures.
+- **Servidor de correo desde la app:** el Gerente lo configura en Administración → Parámetros → Correo de envío (servidor, puerto, usuario, contraseña, remitente y copia) y lo prueba con "Enviar correo de prueba" (Edge Function `correo-prueba`). Se guarda en la tabla `config_correo`; la contraseña va cifrada en Supabase Vault y la app nunca la vuelve a leer. Si la empresa no configuró nada, se usan los secretos `SMTP_*` de abajo.
 - **WhatsApp:** preparado con la API de WhatsApp Cloud de Meta. Se activa con el parámetro `envio_whatsapp` y los secretos `WHATSAPP_TOKEN` y `WHATSAPP_PHONE_ID`. Meta cobra por conversación.
 - Cada envío queda en `envios_reporte` (solo inserción), con su estado: enviado, error o no configurado.
 
@@ -249,7 +250,7 @@ supabase.functions.invoke('reporte-pdf', { body: { reporte_id, enviar: true, par
 npx supabase functions serve
 ```
 
-**En la nube:** `npx supabase functions deploy reporte-pdf` y `npx supabase functions deploy usuarios`, y los secretos con `npx supabase secrets set SMTP_HOST=... SMTP_PORT=465 SMTP_USER=... SMTP_PASS=... CORREO_REMITENTE="Nombre <correo>"`.
+**En la nube:** `npx supabase db push` (crea `config_correo`), `npx supabase functions deploy reporte-pdf`, `npx supabase functions deploy correo-prueba` y `npx supabase functions deploy usuarios`, y los secretos con `npx supabase secrets set SMTP_HOST=... SMTP_PORT=465 SMTP_USER=... SMTP_PASS=... CORREO_REMITENTE="Nombre <correo>"`.
 
 ### Crear usuarios
 
@@ -264,6 +265,21 @@ Si no se envía contraseña, devuelve una temporal para entregarla al usuario.
 ### Logo y datos de la empresa para el PDF
 
 El Gerente sube el logo al bucket privado `empresas` (`<empresa_id>/logo.png`) y guarda su ruta en el parámetro `pdf.logo`, junto con dirección, teléfonos, correos y redes.
+
+El PDF sigue el formato del reporte físico de la empresa (tamaño carta):
+
+- **Página 1:** el formulario con encabezado (logo al centro y logos de marcas a los lados), datos del cliente, revisión inicial con casillas, procedimiento, conclusión, recomendaciones, repuestos, información de la labor y las dos firmas. El pie lleva teléfonos, correos, dirección y redes.
+- **Anexo:** fotos de ingreso y de salida, y el texto que no entró en los recuadros (procedimiento largo, más de 4 repuestos).
+
+Parámetros opcionales dentro de `pdf`:
+
+| Clave | Qué es |
+| --- | --- |
+| `marcas` | Ruta (o lista de dos rutas: izquierda y derecha) de la imagen con los logos de marcas, en el bucket `empresas` |
+| `color` | Color de acento en hexadecimal (por defecto `#8a3d8f`, morado) |
+| `color_oscuro` | Color de las franjas superior e inferior (por defecto `#3a3a47`) |
+
+El PDF se genera una vez por reporte y se reutiliza; los reportes cerrados antes del cambio conservan el formato anterior.
 
 ### Rol ventas
 

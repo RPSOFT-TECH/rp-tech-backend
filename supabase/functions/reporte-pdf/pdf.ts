@@ -1,6 +1,8 @@
-// Arma el PDF del reporte técnico con la estructura del formato físico.
+// Arma el PDF del reporte técnico con el formato del reporte físico de la empresa:
+// página 1 = el formulario (tamaño carta, mismos campos y casillas, firmas abajo);
+// página 2 en adelante = anexo con fotos y el texto que no entró en los recuadros.
 // Recibe los datos ya leídos de la base y las imágenes ya descargadas.
-import { PDFDocument, PDFFont, PDFPage, rgb, StandardFonts } from "npm:pdf-lib@1.17.1";
+import { PDFDocument, PDFFont, PDFImage, PDFPage, rgb, RGB, StandardFonts } from "npm:pdf-lib@1.17.1";
 
 export interface DatosPdf {
   empresa: { nombre: string; ruc: string | null; parametros: Record<string, any> };
@@ -12,12 +14,17 @@ export interface DatosPdf {
   firmaOperador: Uint8Array | null;
   firmaCliente: Uint8Array | null;
   logo: Uint8Array | null;
+  // Franja de logos de marcas (izquierda y, si hay, derecha del logo).
+  marcas?: Uint8Array[];
 }
 
-const TINTA = rgb(0.075, 0.13, 0.227);
-const GRIS = rgb(0.36, 0.4, 0.47);
-const LINEA = rgb(0.86, 0.89, 0.92);
-const FONDO = rgb(0.95, 0.96, 0.97);
+const TINTA = rgb(0.11, 0.11, 0.14);
+const VALOR = rgb(0.07, 0.13, 0.25);
+const GRIS = rgb(0.38, 0.38, 0.44);
+const BORDE = rgb(0.42, 0.42, 0.47);
+const RAYA = rgb(0.86, 0.86, 0.89);
+const ROJO = rgb(0.75, 0.22, 0.17);
+const BLANCO = rgb(1, 1, 1);
 
 const ETQ: Record<string, Record<string, string>> = {
   estado_equipo: { operativo: "Operativo", inoperativo: "Inoperativo" },
@@ -41,33 +48,91 @@ export function limpiar(t: unknown): string {
 
 const TZ = "America/Lima";
 const fecha = (iso?: string | null) => {
-  if (!iso) return "—";
+  if (!iso) return "";
   const [a, m, d] = iso.slice(0, 10).split("-");
   return `${d}/${m}/${a}`;
 };
-const hora = (ts?: string | null) =>
-  ts ? new Intl.DateTimeFormat("es-PE", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ts)) : "—";
-const v = (x: unknown) => (x === null || x === undefined || String(x).trim() === "" ? "—" : String(x));
+// La hora llega como "HH:MM[:SS]" o como fecha completa.
+const hora = (t?: string | null) => {
+  if (!t) return "";
+  if (/^\d{2}:\d{2}/.test(t)) return t.slice(0, 5);
+  return new Intl.DateTimeFormat("es-PE", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(t));
+};
+const txt = (x: unknown) => (x === null || x === undefined ? "" : String(x).trim());
+const lista = (x: unknown): string => (Array.isArray(x) ? x.filter(Boolean).join(" · ") : txt(x));
 
-class Lienzo {
-  doc: PDFDocument;
+function color(hex: unknown, defecto: RGB): RGB {
+  const m = /^#?([0-9a-f]{6})$/i.exec(txt(hex));
+  if (!m) return defecto;
+  const n = parseInt(m[1], 16);
+  return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+}
+
+async function incrustar(doc: PDFDocument, bytes: Uint8Array | null | undefined): Promise<PDFImage | null> {
+  if (!bytes || bytes.length < 4) return null;
+  try {
+    // PNG empieza con 0x89 'P' 'N' 'G'; JPEG con 0xFF 0xD8.
+    if (bytes[0] === 0x89 && bytes[1] === 0x50) return await doc.embedPng(bytes);
+    if (bytes[0] === 0xff && bytes[1] === 0xd8) return await doc.embedJpg(bytes);
+  } catch { /* imagen dañada: se omite */ }
+  return null;
+}
+
+// Dibuja en coordenadas "desde arriba" (como se lee el formulario).
+class Hoja {
+  readonly W = 612;
+  readonly H = 792;
+  readonly M = 30;
   pagina!: PDFPage;
-  f!: PDFFont;
-  fb!: PDFFont;
-  y = 0;
-  readonly M = 40;
-  readonly W = 595.28;
-  readonly H = 841.89;
-  pie = "";
-  constructor(doc: PDFDocument) { this.doc = doc; }
-  get ancho() { return this.W - this.M * 2; }
-  nuevaPagina() {
-    this.pagina = this.doc.addPage([this.W, this.H]);
-    this.y = this.H - this.M;
+  constructor(public doc: PDFDocument, public f: PDFFont, public fb: PDFFont, public fi: PDFFont, public acento: RGB, public oscuro: RGB) {}
+  nueva() { this.pagina = this.doc.addPage([this.W, this.H]); return this.pagina; }
+  Y(top: number) { return this.H - top; }
+
+  texto(t: string, x: number, base: number, tam: number, fuente = this.f, c = TINTA) {
+    const limpio = limpiar(t);
+    if (limpio) this.pagina.drawText(limpio, { x, y: this.Y(base), size: tam, font: fuente, color: c });
   }
-  espacio(alto: number) {
-    if (this.y - alto < this.M + 20) this.nuevaPagina();
+  ancho(t: string, tam: number, fuente = this.f) { return fuente.widthOfTextAtSize(limpiar(t), tam); }
+
+  // Texto en una línea que se achica hasta 6.5 pt y, si aún no entra, se corta con "…".
+  ajustado(t: string, x: number, base: number, max: number, tam = 9.5, fuente = this.fb, c = VALOR) {
+    let s = limpiar(t), z = tam;
+    while (z > 6.5 && fuente.widthOfTextAtSize(s, z) > max) z -= 0.5;
+    while (s.length > 1 && fuente.widthOfTextAtSize(s, z) > max) s = s.slice(0, -2) + "…";
+    this.texto(s, x, base, z, fuente, c);
   }
+
+  caja(x: number, top: number, w: number, h: number, r = 6, borde = BORDE, relleno?: RGB) {
+    r = Math.min(r, h / 2, w / 2);
+    const d = `M ${r} 0 H ${w - r} Q ${w} 0 ${w} ${r} V ${h - r} Q ${w} ${h} ${w - r} ${h} H ${r} Q 0 ${h} 0 ${h - r} V ${r} Q 0 0 ${r} 0 Z`;
+    this.pagina.drawSvgPath(d, { x, y: this.Y(top), borderColor: borde, borderWidth: 0.8, color: relleno });
+  }
+
+  etiqueta(t: string, x: number, base: number, tam = 8) {
+    this.texto(t.toUpperCase(), x, base, tam, this.fi, TINTA);
+    return this.ancho(t.toUpperCase(), tam, this.fi);
+  }
+
+  // ETIQUETA: [ valor ]  — una fila del formulario.
+  campo(etq: string, valor: string, x: number, top: number, w: number, h = 17) {
+    const lw = this.etiqueta(etq + ":", x, top + h / 2 + 3);
+    const bx = x + lw + 5;
+    this.caja(bx, top, w - lw - 5, h, 7);
+    this.ajustado(valor, bx + 7, top + h / 2 + 3.3, w - lw - 19);
+  }
+
+  casilla(etq: string, marcada: boolean, x: number, top: number): number {
+    this.texto(etq, x, top + 8, 8, this.fi);
+    const cx = x + this.ancho(etq, 8, this.fi) + 4;
+    this.caja(cx, top, 10, 10, 2.5);
+    if (marcada) {
+      const p = this.pagina, y0 = this.Y(top);
+      p.drawLine({ start: { x: cx + 2.2, y: y0 - 2.2 }, end: { x: cx + 7.8, y: y0 - 7.8 }, thickness: 1.4, color: VALOR });
+      p.drawLine({ start: { x: cx + 7.8, y: y0 - 2.2 }, end: { x: cx + 2.2, y: y0 - 7.8 }, thickness: 1.4, color: VALOR });
+    }
+    return cx + 10 + 9;
+  }
+
   envolver(texto: string, fuente: PDFFont, tam: number, max: number): string[] {
     const lineas: string[] = [];
     for (const parrafo of limpiar(texto).split("\n")) {
@@ -76,7 +141,6 @@ class Lienzo {
         const prueba = actual ? actual + " " + palabra : palabra;
         if (fuente.widthOfTextAtSize(prueba, tam) <= max) { actual = prueba; continue; }
         if (actual) lineas.push(actual);
-        // Palabras más largas que la línea se cortan.
         let resto = palabra;
         while (fuente.widthOfTextAtSize(resto, tam) > max) {
           let i = resto.length;
@@ -90,224 +154,322 @@ class Lienzo {
     }
     return lineas;
   }
-  texto(t: string, x: number, tam = 9, fuente?: PDFFont, color = TINTA) {
-    this.pagina.drawText(limpiar(t), { x, y: this.y, size: tam, font: fuente ?? this.f, color });
-  }
-  titulo(t: string) {
-    this.espacio(30);
-    this.y -= 8;
-    this.pagina.drawRectangle({ x: this.M, y: this.y - 4, width: this.ancho, height: 16, color: FONDO });
-    this.texto(t.toUpperCase(), this.M + 6, 8.5, this.fb);
-    this.y -= 20;
-  }
-  // Pares etiqueta/valor en columnas.
-  campos(pares: Array<[string, string]>, columnas = 3) {
-    const anchoCol = this.ancho / columnas;
-    for (let i = 0; i < pares.length; i += columnas) {
-      const fila = pares.slice(i, i + columnas);
-      const envueltos = fila.map(([, val]) => this.envolver(val, this.f, 9, anchoCol - 10));
-      const alto = 11 + Math.max(...envueltos.map((l) => l.length)) * 11;
-      this.espacio(alto + 4);
-      fila.forEach(([etq], j) => {
-        const x = this.M + j * anchoCol;
-        this.pagina.drawText(limpiar(etq), { x, y: this.y, size: 7.5, font: this.f, color: GRIS });
-        envueltos[j].forEach((l, k) => this.pagina.drawText(l, { x, y: this.y - 11 - k * 11, size: 9, font: this.fb, color: TINTA }));
-      });
-      this.y -= alto + 4;
-    }
-  }
-  parrafo(etq: string, t: string) {
-    const lineas = this.envolver(v(t), this.f, 9.5, this.ancho);
-    this.espacio(26);
-    this.texto(etq, this.M, 7.5, this.f, GRIS);
-    this.y -= 12;
-    for (const l of lineas) {
-      this.espacio(13);
-      this.texto(l, this.M, 9.5);
-      this.y -= 12.5;
-    }
-    this.y -= 4;
-  }
-  linea() {
-    this.pagina.drawLine({ start: { x: this.M, y: this.y }, end: { x: this.W - this.M, y: this.y }, thickness: 0.6, color: LINEA });
-  }
-}
 
-async function incrustar(doc: PDFDocument, bytes: Uint8Array) {
-  // PNG empieza con 0x89 'P' 'N' 'G'; JPEG con 0xFF 0xD8.
-  if (bytes[0] === 0x89 && bytes[1] === 0x50) return await doc.embedPng(bytes);
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) return await doc.embedJpg(bytes);
-  return null;
+  // Recuadro grande con renglones (Procedimiento, Conclusión...). Devuelve true si el texto no entró.
+  recuadro(etq: string, valor: string, top: number, h: number): boolean {
+    const x = this.M, w = this.W - this.M * 2, col = 112, interlinea = 13.5;
+    this.caja(x, top, w, h, 9);
+    this.etiqueta(etq, x + 9, top + 15, 8.5);
+    const xt = x + col, wt = w - col - 10;
+    const renglones = Math.max(1, Math.floor((h - 8) / interlinea));
+    for (let i = 1; i <= renglones; i++) {
+      const yb = top + 4 + i * interlinea;
+      if (yb < top + h - 3) this.pagina.drawLine({ start: { x: xt, y: this.Y(yb + 2) }, end: { x: x + w - 10, y: this.Y(yb + 2) }, thickness: 0.4, color: RAYA });
+    }
+    let tam = 9.5, lineas = this.envolver(valor, this.f, tam, wt);
+    while (lineas.length > renglones && tam > 7.5) { tam -= 0.5; lineas = this.envolver(valor, this.f, tam, wt); }
+    let corto = false;
+    if (lineas.length > renglones) {
+      corto = true;
+      lineas = lineas.slice(0, renglones);
+      lineas[renglones - 1] = (lineas[renglones - 1] + " … (continúa en el anexo)").slice(-200);
+      while (this.ancho(lineas[renglones - 1], tam) > wt) lineas[renglones - 1] = "…" + lineas[renglones - 1].slice(2);
+    }
+    lineas.forEach((l, i) => this.texto(l, xt, top + 4 + (i + 1) * interlinea, tam, this.f, VALOR));
+    return corto;
+  }
+
+  franjaSuperior() {
+    this.pagina.drawRectangle({ x: 0, y: this.Y(16), width: this.W, height: 16, color: this.oscuro });
+    this.pagina.drawRectangle({ x: 0, y: this.Y(20), width: this.W, height: 4, color: this.acento });
+  }
+
+  pie(P: Record<string, any>, nombre: string, numero: string, pagina: number, total: number) {
+    const alto = 52;
+    this.pagina.drawRectangle({ x: 0, y: 0, width: this.W, height: alto, color: this.oscuro });
+    this.pagina.drawRectangle({ x: 0, y: alto, width: this.W, height: 3, color: this.acento });
+    const pdf = P.pdf ?? {};
+    const filas = [lista(pdf.telefonos), lista(pdf.correos), txt(pdf.direccion)].filter(Boolean);
+    if (!filas.length) filas.push(nombre);
+    filas.slice(0, 3).forEach((l, i) => this.ajustado(l, this.M, this.H - alto + 14 + i * 12, 380, 8, this.f, BLANCO));
+    const redes = lista(pdf.redes);
+    if (redes) {
+      const z = 9;
+      const w = Math.min(this.ancho(redes, z, this.fb), 190);
+      this.ajustado(redes, this.W - this.M - w, this.H - alto + 20, 190, z, this.fb, BLANCO);
+    }
+    const pag = `Reporte ${numero} · Página ${pagina} de ${total}`;
+    this.texto(pag, this.W - this.M - this.ancho(pag, 7), this.H - 12, 7, this.f, rgb(0.8, 0.8, 0.84));
+  }
 }
 
 export async function generarPdf(d: DatosPdf): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const r = d.reporte, c = d.caso, P = d.empresa.parametros ?? {};
+  const pdfP = P.pdf ?? {};
   doc.setTitle(`Reporte ${r.numero ?? ""}`);
   doc.setAuthor(d.empresa.nombre);
   doc.setCreator("RP-TECH");
-  const L = new Lienzo(doc);
-  L.f = await doc.embedFont(StandardFonts.Helvetica);
-  L.fb = await doc.embedFont(StandardFonts.HelveticaBold);
-  L.nuevaPagina();
-
-  // ---------- Encabezado ----------
-  let xTexto = L.M;
-  if (d.logo) {
-    const img = await incrustar(doc, d.logo).catch(() => null);
-    if (img) {
-      const s = img.scaleToFit(90, 44);
-      L.pagina.drawImage(img, { x: L.M, y: L.y - s.height + 10, width: s.width, height: s.height });
-      xTexto = L.M + s.width + 12;
-    }
-  }
-  // Recuadro con los números a la derecha
-  const xR = L.W - L.M - 170;
-  const yTop = L.H - L.M + 4;
-  const altoR = r.numero_fisico ? 64 : 54;
-  L.pagina.drawRectangle({ x: xR, y: yTop - altoR + 4, width: 170, height: altoR, borderColor: TINTA, borderWidth: 1 });
-  L.pagina.drawText("REPORTE DE SERVICIO TÉCNICO", { x: xR + 8, y: yTop - 12, size: 8, font: L.fb, color: TINTA });
-  L.pagina.drawText(limpiar(`N° ${v(r.numero)}`), { x: xR + 8, y: yTop - 27, size: 12, font: L.fb, color: TINTA });
-  L.pagina.drawText(limpiar(`Caso ${v(c.numero)} · Visita ${r.numero_visita}`), { x: xR + 8, y: yTop - 40, size: 8, font: L.f, color: GRIS });
-  if (r.numero_fisico) L.pagina.drawText(limpiar(`N° de reporte físico: ${r.numero_fisico}`), { x: xR + 8, y: yTop - 52, size: 8, font: L.f, color: GRIS });
-  // Nombre y datos de la empresa, sin invadir el recuadro
-  const anchoEmp = xR - xTexto - 14;
-  for (const l of L.envolver(d.empresa.nombre, L.fb, 13, anchoEmp)) { L.texto(l, xTexto, 13, L.fb); L.y -= 15; }
-  const pdfDatos = P.pdf ?? {};
-  const linEmp = [d.empresa.ruc ? `RUC ${d.empresa.ruc}` : null, pdfDatos.direccion, pdfDatos.telefonos, pdfDatos.correos, pdfDatos.redes]
-    .filter(Boolean).join(" · ");
-  if (linEmp) for (const l of L.envolver(linEmp, L.f, 8, anchoEmp)) { L.texto(l, xTexto, 8, L.f, GRIS); L.y -= 10; }
-  L.y = Math.min(L.y - 4, yTop - altoR - 10);
-  L.linea();
-  L.y -= 6;
-
-  // ---------- Datos del servicio ----------
-  L.titulo("Datos del servicio");
-  const eq = c.equipos ?? {};
-  L.campos([
-    ["Fecha", fecha(r.fecha_programada)],
-    ["Técnico", v(r.tecnico?.nombre_completo)],
-    ["Técnico adjunto", v(r.adjunto?.nombre_completo)],
-    ["Empresa (cliente)", v(c.clientes?.razon_social)],
-    ["RUC", v(c.clientes?.ruc)],
-    ["Contacto y teléfono", `${v(c.contactos?.nombre)} · ${v(c.telefono)}`],
-    ["Dirección", `${v(c.sedes?.direccion)}, ${v(c.sedes?.distrito)}`],
-    ["Sede", v(c.sedes?.nombre)],
-    ["Tipo de servicio", `${v(c.tipos_servicio?.nombre)} · ${v(c.modalidades?.nombre)}`],
-    ["Equipo", `${v(eq.lineas_maquina?.nombre)} · ${v(eq.modelo)}`],
-    ["N° de serie", v(eq.numero_serie)],
-    ["Cabezales", `${eq.cabezal_cantidad ? eq.cabezal_cantidad + " × " : ""}${v(eq.modelos_cabezal?.nombre)}`],
+  const [f, fb, fi] = await Promise.all([
+    doc.embedFont(StandardFonts.Helvetica),
+    doc.embedFont(StandardFonts.HelveticaBold),
+    doc.embedFont(StandardFonts.HelveticaBoldOblique),
   ]);
-  L.parrafo("Motivo", c.incidencia);
+  const acento = color(pdfP.color, rgb(0.54, 0.24, 0.56));
+  const oscuro = color(pdfP.color_oscuro, rgb(0.23, 0.23, 0.28));
+  const H = new Hoja(doc, f, fb, fi, acento, oscuro);
+  const M = H.M, ancho = H.W - M * 2;
+  const numero = txt(r.numero) || "—";
+  const anexo: Array<{ titulo: string; texto: string }> = [];
 
-  // ---------- Revisión inicial ----------
-  L.titulo("Revisión inicial");
-  const prot = r.sistema_proteccion ? ETQ.sistema_proteccion[r.sistema_proteccion] + (r.sistema_proteccion === "otro" && r.sistema_proteccion_otro ? `: ${r.sistema_proteccion_otro}` : "") : "—";
-  L.campos([
-    ["Estado del equipo", v(ETQ.estado_equipo[r.estado_equipo])],
-    ["Último mantenimiento", fecha(r.ultimo_mantenimiento)],
-    ["Limpieza del equipo", v(ETQ.limpieza[r.limpieza])],
-    ["Cabezales", v(ETQ.estado_cabezales[r.estado_cabezales])],
-    ["Sistema de protección", prot],
-    ["Tinta", v(r.tinta)],
-    ["Voltaje L+N / L+T / N+T", `${v(r.voltaje_ln)} / ${v(r.voltaje_lt)} / ${v(r.voltaje_nt)} V`],
-    ["Operador", v(r.operador)],
-  ], 4);
+  // ================= PÁGINA 1: el formulario =================
+  H.nueva();
+  H.franjaSuperior();
 
-  // ---------- Desarrollo ----------
-  L.titulo("Desarrollo");
-  L.parrafo("Procedimiento", r.procedimiento);
-  L.parrafo("Conclusión", r.conclusion);
-  L.parrafo("Recomendaciones", r.recomendaciones);
-  L.campos([
-    ["Resultado", v(ETQ.resultado[r.resultado])],
-    ["Se requiere", v(r.requerimiento)],
-  ], 2);
-
-  // ---------- Repuestos ----------
-  if (d.repuestos.length) {
-    L.titulo("Repuestos requeridos");
-    const cols = [["Código", 90], ["Descripción", 270], ["Cant.", 50], ["Tipo", 105]] as const;
-    L.espacio(16);
-    let x = L.M;
-    for (const [t, w] of cols) { L.texto(t, x, 7.5, L.f, GRIS); x += w; }
-    L.y -= 12;
-    for (const rp of d.repuestos) {
-      const desc = L.envolver(rp.descripcion, L.f, 9, 262);
-      L.espacio(desc.length * 11 + 4);
-      x = L.M;
-      L.texto(v(rp.codigo), x, 9); x += 90;
-      desc.forEach((l, k) => L.pagina.drawText(l, { x, y: L.y - k * 11, size: 9, font: L.f, color: TINTA })); x += 270;
-      L.texto(String(rp.cantidad), x, 9); x += 50;
-      L.texto(ETQ.tipo[rp.tipo] ?? rp.tipo, x, 9);
-      L.y -= desc.length * 11 + 4;
-    }
+  // ---- Encabezado: marcas · logo · marcas ----
+  const logo = await incrustar(doc, d.logo);
+  const marcas = await Promise.all((d.marcas ?? []).slice(0, 2).map((b) => incrustar(doc, b)));
+  const anchoLogo = 120, altoLogo = 96, topCab = 26;
+  const xLogo = (H.W - anchoLogo) / 2;
+  if (logo) {
+    const s = logo.scaleToFit(anchoLogo, altoLogo);
+    H.pagina.drawImage(logo, { x: xLogo + (anchoLogo - s.width) / 2, y: H.Y(topCab + (altoLogo + s.height) / 2), width: s.width, height: s.height });
+  } else {
+    const lineas = H.envolver(d.empresa.nombre, fb, 15, anchoLogo + 40);
+    lineas.slice(0, 3).forEach((l, i) => H.texto(l, (H.W - H.ancho(l, 15, fb)) / 2, topCab + 40 + i * 18, 15, fb, acento));
+  }
+  const zonaMarca = xLogo - M - 12;
+  const [mIzq, mDer] = marcas;
+  if (mIzq) {
+    const s = mIzq.scaleToFit(zonaMarca, 46);
+    H.pagina.drawImage(mIzq, { x: M, y: H.Y(topCab + 6 + s.height), width: s.width, height: s.height });
+  } else if (!logo) {
+    H.ajustado([d.empresa.ruc ? `RUC ${d.empresa.ruc}` : ""].join(""), M, topCab + 18, zonaMarca, 8, f, GRIS);
+  }
+  if (mDer) {
+    const s = mDer.scaleToFit(zonaMarca, 46);
+    H.pagina.drawImage(mDer, { x: H.W - M - s.width, y: H.Y(topCab + 6 + s.height), width: s.width, height: s.height });
   }
 
-  // ---------- Información de la labor ----------
-  L.titulo("Información de la labor");
-  L.campos([
-    ["Hora de llegada", hora(r.hora_llegada)],
-    ["Hora de salida", hora(r.hora_salida)],
-    ["N° de horas", v(r.horas)],
-    ["Garantía o facturado", v(c.modo?.nombre)],
-  ], 4);
+  // ---- Título, N° y técnico ----
+  const tituloTop = topCab + altoLogo + 4;
+  const tit = "REPORTE TÉCNICO";
+  H.texto(tit, (H.W - H.ancho(tit, 13, fb)) / 2, tituloTop + 12, 13, fb);
+  const no = `N° ${numero}`;
+  H.texto(no, H.W - M - H.ancho(no, 15, fb), tituloTop + 13, 15, fb, ROJO);
+  if (r.numero_fisico) {
+    const nf = `Reporte físico N° ${r.numero_fisico}`;
+    H.texto(nf, H.W - M - H.ancho(nf, 7.5), tituloTop + 24, 7.5, f, GRIS);
+  }
+  const tecnicos = [txt(r.tecnico?.nombre_completo), txt(r.adjunto?.nombre_completo)].filter(Boolean).join(" / ");
+  H.campo("Técnico", tecnicos, H.W - M - 210, topCab + 62, 210);
 
-  // ---------- Fotos ----------
-  const fotos = async (titulo: string, lista: Uint8Array[]) => {
-    if (!lista.length) return;
-    const lado = (L.ancho - 3 * 8) / 4;
-    L.espacio(lado + 40); // que el título no quede solo al final de la página
-    L.titulo(titulo);
-    for (let i = 0; i < lista.length; i += 4) {
-      L.espacio(lado + 8);
-      for (let j = 0; j < 4 && i + j < lista.length; j++) {
-        const img = await incrustar(doc, lista[i + j]).catch(() => null);
-        if (!img) continue;
-        const s = img.scaleToFit(lado, lado);
-        const x = L.M + j * (lado + 8) + (lado - s.width) / 2;
-        L.pagina.drawImage(img, { x, y: L.y - lado + (lado - s.height) / 2, width: s.width, height: s.height });
-      }
-      L.y -= lado + 8;
+  // ---- Datos del cliente ----
+  const eq = c.equipos ?? {};
+  const sede = c.sedes ?? {};
+  let top = tituloTop + 30;
+  const fila = 22;
+  H.campo("Empresa", txt(c.clientes?.razon_social), M, top, 330);
+  H.campo("Fecha", fecha(r.fecha_programada), M + 340, top, 105);
+  H.campo("Telf", txt(c.telefono || c.contactos?.telefono), M + 455, top, ancho - 455);
+  top += fila;
+  const direccion = [txt(sede.direccion), txt(sede.distrito)].filter(Boolean).join(", ") + (sede.nombre ? ` (${sede.nombre})` : "");
+  H.campo("Dirección", direccion, M, top, 340);
+  const equipo = [txt(eq.lineas_maquina?.nombre), txt(eq.modelo)].filter(Boolean).join(" ") + (eq.numero_serie ? ` · ${eq.numero_serie}` : "");
+  H.campo("Equipo", equipo, M + 350, top, ancho - 350);
+  top += fila;
+  H.campo("Contacto", txt(c.contactos?.nombre), M, top, 230);
+  H.campo("Motivo", txt(c.incidencia), M + 240, top, ancho - 240);
+  if (txt(c.incidencia).length > 70) anexo.push({ titulo: "Motivo de la visita", texto: txt(c.incidencia) });
+  top += fila + 1;
+  const legal = txt(P.texto_legal);
+  if (legal) {
+    const ll = H.envolver(legal, f, 6.8, ancho).slice(0, 3);
+    ll.forEach((l, i) => H.texto(l, M, top + 6 + i * 8.5, 6.8, f, GRIS));
+    top += ll.length * 8.5 + 4;
+  }
+
+  // ---- Revisión inicial ----
+  top += 6;
+  H.texto("REVISIÓN INICIAL", M, top + 9, 9, fi);
+  top += 16;
+  let x = H.etiqueta("Estado del equipo:", M, top + 8) + M + 6;
+  x = H.casilla("Operativo", r.estado_equipo === "operativo", x, top);
+  x = H.casilla("Inoperativo", r.estado_equipo === "inoperativo", x, top);
+  H.campo("Último mant.", fecha(r.ultimo_mantenimiento), x + 2, top - 3, 150);
+  x = x + 162;
+  x = H.etiqueta("Limpieza:", x, top + 8) + x + 6;
+  x = H.casilla("Limpio", r.limpieza === "limpio", x, top);
+  H.casilla("Sucio", r.limpieza === "sucio", x, top);
+  top += fila;
+  x = H.etiqueta("Cabezales:", M, top + 8) + M + 6;
+  x = H.casilla("Bueno", r.estado_cabezales === "bueno", x, top);
+  x = H.casilla("Regular", r.estado_cabezales === "regular", x, top);
+  x = H.casilla("Malo", r.estado_cabezales === "malo", x, top);
+  x = H.etiqueta("Sist. de protección:", x + 2, top + 8) + x + 8;
+  x = H.casilla("Estab.", r.sistema_proteccion === "estabilizador", x, top);
+  x = H.casilla("UPS", r.sistema_proteccion === "ups", x, top);
+  x = H.casilla("Otro", r.sistema_proteccion === "otro", x, top);
+  H.campo("Tinta", txt(r.tinta) + (r.sistema_proteccion === "otro" && r.sistema_proteccion_otro ? ` · Prot.: ${r.sistema_proteccion_otro}` : ""), x, top - 3, M + ancho - x);
+  top += fila;
+  x = H.etiqueta("Revisión de líneas:", M, top + 8) + M + 6;
+  const volt = (v: unknown) => (v === null || v === undefined || v === "" ? "" : `${v} V`);
+  H.campo("L+N", volt(r.voltaje_ln), x, top - 3, 72); x += 80;
+  H.campo("L+T", volt(r.voltaje_lt), x, top - 3, 72); x += 80;
+  H.campo("N+T", volt(r.voltaje_nt), x, top - 3, 72); x += 80;
+  H.campo("Operador", txt(r.operador), x, top - 3, M + ancho - x);
+  top += fila + 2;
+
+  // ---- Procedimiento, conclusión y recomendaciones ----
+  if (H.recuadro("Procedimiento", txt(r.procedimiento), top, 122)) anexo.push({ titulo: "Procedimiento", texto: txt(r.procedimiento) });
+  top += 128;
+  const conclusion = [txt(r.conclusion), r.resultado === "pendiente" && r.requerimiento ? `Se requiere: ${txt(r.requerimiento)}` : ""].filter(Boolean).join(" ");
+  if (H.recuadro("Conclusión", conclusion, top, 36)) anexo.push({ titulo: "Conclusión", texto: conclusion });
+  if (ETQ.resultado[r.resultado]) {
+    H.texto(ETQ.resultado[r.resultado].toUpperCase(), M + 9, top + 28, 7.5, fb, r.resultado === "resuelto" ? rgb(0.13, 0.5, 0.3) : ROJO);
+  }
+  top += 42;
+  if (H.recuadro("Recomendaciones", txt(r.recomendaciones), top, 36)) anexo.push({ titulo: "Recomendaciones", texto: txt(r.recomendaciones) });
+  top += 44;
+
+  // ---- Repuestos (izquierda) e información de la labor (derecha) ----
+  const anchoRep = 318, xLab = M + anchoRep + 14, anchoLab = ancho - anchoRep - 14;
+  x = H.etiqueta("Repuestos requeridos:", M, top + 8) + M + 6;
+  const tipos = new Set(d.repuestos.map((rp) => rp.tipo));
+  x = H.casilla("Venta", tipos.has("venta"), x, top);
+  x = H.casilla("Descarte", tipos.has("descarte"), x, top);
+  H.casilla("Garantía", tipos.has("garantia"), x, top);
+  H.etiqueta("Información de la labor:", xLab, top + 8);
+  top += 15;
+  const filasRep = 4, altoFila = 15, altoTabla = 16 + filasRep * altoFila;
+  H.caja(M, top, anchoRep, altoTabla, 8);
+  H.pagina.drawRectangle({ x: M + 0.6, y: H.Y(top + 15), width: anchoRep - 1.2, height: 14.4, color: acento });
+  H.caja(M, top, anchoRep, altoTabla, 8); // borde por encima del relleno
+  const cCod = M + 8, cDes = M + 82, cCan = M + anchoRep - 34;
+  H.texto("CÓDIGO", cCod, top + 10.5, 7, fb, BLANCO);
+  H.texto("DESCRIPCIÓN", cDes, top + 10.5, 7, fb, BLANCO);
+  H.texto("CANT", cCan, top + 10.5, 7, fb, BLANCO);
+  const visibles = d.repuestos.length > filasRep ? d.repuestos.slice(0, filasRep - 1) : d.repuestos;
+  for (let i = 0; i < filasRep; i++) {
+    const yb = top + 16 + i * altoFila;
+    if (i > 0) H.pagina.drawLine({ start: { x: M + 1, y: H.Y(yb) }, end: { x: M + anchoRep - 1, y: H.Y(yb) }, thickness: 0.4, color: RAYA });
+    const rp = visibles[i];
+    if (rp) {
+      H.ajustado(txt(rp.codigo), cCod, yb + 11, cDes - cCod - 6, 8, f, VALOR);
+      H.ajustado(`${txt(rp.descripcion)} (${ETQ.tipo[rp.tipo] ?? rp.tipo})`, cDes, yb + 11, cCan - cDes - 8, 8, f, VALOR);
+      H.texto(String(rp.cantidad ?? ""), cCan + 4, yb + 11, 8, fb, VALOR);
+    } else if (i === filasRep - 1 && d.repuestos.length > filasRep) {
+      H.texto(`+ ${d.repuestos.length - visibles.length} repuestos más en el anexo`, cDes, yb + 11, 7.5, fi, GRIS);
     }
+  }
+  if (d.repuestos.length > filasRep) {
+    anexo.push({
+      titulo: "Repuestos (lista completa)",
+      texto: d.repuestos.map((rp) => `${rp.cantidad} × ${txt(rp.descripcion)} · ${txt(rp.codigo)} · ${ETQ.tipo[rp.tipo] ?? rp.tipo}`).join("\n"),
+    });
+  }
+  // Información de la labor
+  H.caja(xLab, top, anchoLab, altoTabla, 8);
+  const campoLab = (etq: string, valor: string, t: number) => {
+    const lw = H.ancho(etq.toUpperCase(), 7.5, fi);
+    const bx = xLab + anchoLab - 10 - 66;
+    H.texto(etq.toUpperCase(), bx - 6 - lw, t + 11, 7.5, fi);
+    H.caja(bx, t, 66, 16, 7);
+    H.ajustado(valor, bx + 8, t + 11.5, 52, 9.5, fb, VALOR);
   };
-  await fotos("Fotos de ingreso", d.fotosIngreso);
-  await fotos("Fotos de salida", d.fotosSalida);
+  campoLab("Hora de llegada cliente", hora(r.hora_llegada), top + 8);
+  campoLab("Hora de salida cliente", hora(r.hora_salida), top + 30);
+  const modo = txt(c.modo?.nombre).toLowerCase();
+  let xl = xLab + anchoLab - 10 - H.ancho("GARANTÍA", 8, fi) - H.ancho("FACTURADO", 8, fi) - 46;
+  xl = H.casilla("GARANTÍA", modo.includes("garant"), xl, top + 55);
+  H.casilla("FACTURADO", modo.includes("factur"), xl, top + 55);
+  top += altoTabla + 12;
 
-  // ---------- Conformidad ----------
-  L.titulo("Conformidad");
-  for (const l of L.envolver(P.texto_conformidad ?? "", L.fb, 9, L.ancho)) { L.espacio(12); L.texto(l, L.M, 9, L.fb); L.y -= 12; }
-  L.y -= 6;
-  L.espacio(110);
-  const anchoF = (L.ancho - 30) / 2;
+  // ---- Conformidad y firmas ----
+  const conf = txt(P.texto_conformidad) || "Con el VB° doy la conformidad de que el servicio se realizó tal como indica este informe";
+  H.envolver(conf, f, 7.5, ancho).slice(0, 2).forEach((l, i) => H.texto(l, (H.W - H.ancho(l, 7.5)) / 2, top + 6 + i * 9, 7.5, f, GRIS));
+  top += 14;
+  const anchoF = (ancho - 50) / 2;
   const firmas: Array<[Uint8Array | null, string, string]> = [
-    [d.firmaOperador, "Operador del equipo", r.nombre_operador_firma],
-    [d.firmaCliente, "Cliente o administrador", r.nombre_cliente_firma],
+    [d.firmaOperador, "Firma del Operador del Equipo", txt(r.nombre_operador_firma)],
+    [d.firmaCliente, "Firma del Cliente o Administrador", txt(r.nombre_cliente_firma)],
   ];
+  const lineaFirma = Math.min(top + 62, H.H - 52 - 34);
   for (let i = 0; i < 2; i++) {
     const [bytes, etq, nombre] = firmas[i];
-    const x = L.M + i * (anchoF + 30);
-    if (bytes) {
-      const img = await incrustar(doc, bytes).catch(() => null);
-      if (img) {
-        const s = img.scaleToFit(anchoF, 60);
-        L.pagina.drawImage(img, { x: x + (anchoF - s.width) / 2, y: L.y - 62, width: s.width, height: s.height });
-      }
+    const xf = M + i * (anchoF + 50);
+    const img = await incrustar(doc, bytes);
+    if (img) {
+      const s = img.scaleToFit(anchoF - 40, lineaFirma - top - 4);
+      H.pagina.drawImage(img, { x: xf + (anchoF - s.width) / 2, y: H.Y(lineaFirma - 2), width: s.width, height: s.height });
     }
-    L.pagina.drawLine({ start: { x, y: L.y - 66 }, end: { x: x + anchoF, y: L.y - 66 }, thickness: 0.8, color: TINTA });
-    L.pagina.drawText(limpiar(v(nombre)), { x, y: L.y - 78, size: 9, font: L.fb, color: TINTA });
-    L.pagina.drawText(limpiar(etq), { x, y: L.y - 89, size: 7.5, font: L.f, color: GRIS });
-  }
-  L.y -= 104;
-  if (P.texto_legal) {
-    for (const l of L.envolver(P.texto_legal, L.f, 7.5, L.ancho)) { L.espacio(10); L.texto(l, L.M, 7.5, L.f, GRIS); L.y -= 10; }
+    H.pagina.drawLine({ start: { x: xf, y: H.Y(lineaFirma) }, end: { x: xf + anchoF, y: H.Y(lineaFirma) }, thickness: 0.7, color: TINTA });
+    if (nombre) H.texto(nombre, xf + (anchoF - H.ancho(nombre, 8.5, fb)) / 2, lineaFirma + 11, 8.5, fb, VALOR);
+    H.texto(etq, xf + (anchoF - H.ancho(etq, 7.5)) / 2, lineaFirma + (nombre ? 21 : 11), 7.5, f, GRIS);
   }
 
-  // Pie con número de página
+  // ================= ANEXO =================
+  const fotosAnexo: Array<{ titulo: string; fotos: Uint8Array[]; nota: string }> = [];
+  if (d.fotosIngreso.length) fotosAnexo.push({ titulo: "Fotos de ingreso", fotos: d.fotosIngreso, nota: hora(r.hora_llegada) ? `al llegar, ${hora(r.hora_llegada)}` : "al llegar" });
+  if (d.fotosSalida.length) fotosAnexo.push({ titulo: "Fotos de salida", fotos: d.fotosSalida, nota: hora(r.hora_salida) ? `al cerrar, ${hora(r.hora_salida)}` : "al cerrar" });
+
+  if (fotosAnexo.length || anexo.length) {
+    const limite = H.H - 52 - 18;
+    let y = 0;
+    const paginaAnexo = () => {
+      H.nueva();
+      H.franjaSuperior();
+      H.texto("ANEXO DEL REPORTE", M, 48, 13, fb);
+      H.texto(no, H.W - M - H.ancho(no, 12, fb), 48, 12, fb, ROJO);
+      const sub = [txt(c.clientes?.razon_social), equipo, fecha(r.fecha_programada)].filter(Boolean).join(" · ");
+      H.ajustado(sub, M, 62, ancho, 8.5, f, GRIS);
+      y = 78;
+    };
+    paginaAnexo();
+    const tituloSeccion = (t: string, nota = "") => {
+      if (y + 40 > limite) paginaAnexo();
+      H.pagina.drawRectangle({ x: M, y: H.Y(y + 16), width: ancho, height: 16, color: rgb(0.95, 0.94, 0.96) });
+      H.texto(t.toUpperCase(), M + 8, y + 11.5, 8.5, fb, acento);
+      if (nota) H.texto(`(${nota})`, M + 12 + H.ancho(t.toUpperCase(), 8.5, fb), y + 11.5, 8, f, GRIS);
+      y += 24;
+    };
+    for (const sec of anexo) {
+      tituloSeccion(sec.titulo);
+      for (const l of H.envolver(sec.texto, f, 9.5, ancho)) {
+        if (y + 13 > limite) { paginaAnexo(); tituloSeccion(sec.titulo, "continúa"); }
+        H.texto(l, M, y + 10, 9.5, f, VALOR);
+        y += 13;
+      }
+      y += 10;
+    }
+    const col = 3, sep = 10, lado = (ancho - sep * (col - 1)) / col, alto = lado * 0.75;
+    for (const grupo of fotosAnexo) {
+      if (y + 24 + alto > limite) paginaAnexo();
+      tituloSeccion(grupo.titulo, grupo.nota);
+      for (let i = 0; i < grupo.fotos.length; i += col) {
+        if (y + alto + 14 > limite) { paginaAnexo(); tituloSeccion(grupo.titulo, "continúa"); }
+        for (let j = 0; j < col && i + j < grupo.fotos.length; j++) {
+          const xf = M + j * (lado + sep);
+          H.pagina.drawRectangle({ x: xf, y: H.Y(y + alto), width: lado, height: alto, color: rgb(0.96, 0.96, 0.97) });
+          const img = await incrustar(doc, grupo.fotos[i + j]);
+          if (img) {
+            const s = img.scaleToFit(lado, alto);
+            H.pagina.drawImage(img, { x: xf + (lado - s.width) / 2, y: H.Y(y + (alto + s.height) / 2), width: s.width, height: s.height });
+          } else {
+            H.texto("Formato de imagen no soportado", xf + 8, y + alto / 2, 7.5, f, GRIS);
+          }
+        }
+        y += alto + 12;
+      }
+      y += 6;
+    }
+  }
+
+  // Pie en todas las páginas
   const paginas = doc.getPages();
   paginas.forEach((pg, i) => {
-    pg.drawText(limpiar(`${d.empresa.nombre} · Reporte ${v(r.numero)} · Página ${i + 1} de ${paginas.length}`),
-      { x: L.M, y: 22, size: 7, font: L.f, color: GRIS });
+    H.pagina = pg;
+    H.pie(P, d.empresa.nombre, numero, i + 1, paginas.length);
   });
   return await doc.save();
 }
