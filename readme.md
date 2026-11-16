@@ -291,7 +291,29 @@ El superadmin define qué ve el rol consulta en cada empresa con `definir_permis
 
 ### Historial por cliente y por equipo
 
-`casos_lista` y `reportes_lista` filtradas por `cliente_id` o `equipo_id`.
+`casos_lista` y `reportes_lista` filtradas por `cliente_id` o `equipo_id`. Para ver juntos los reportes del sistema y los de papel: `historial_unificado` (columna `origen`: `sistema` o `historico`).
+
+### Histórico de reportes en papel (SIREP)
+
+Los reportes físicos que digitaliza SIREP entran en `reportes_historicos` (con sus repuestos en `repuestos_historicos`), no en `reportes`: un reporte en papel no tiene caso, técnico con usuario ni fecha programada, y así no se toca el flujo que ya está en producción. El acuerdo de datos con SIREP está en [docs/contrato-historico.md](docs/contrato-historico.md).
+
+- **Entrada:** SIREP llama a la Edge Function `importar-historico` con la cabecera `x-sirep-clave`. La función comprueba la clave, el tipo y el SHA-256 del escaneo, lo guarda en el bucket privado `historicos` (`<empresa>/<sha256>.pdf`) y llama a `importar_historico`, que solo puede ejecutar el servidor.
+- **Sin duplicados:** el mismo `sirep_id` devuelve el reporte ya guardado; un `numero_talonario` repetido con otro `sirep_id` se rechaza. El talonario puede faltar (se identifica por `sirep_id`).
+- **Cerrado:** nadie lo modifica, ni desde la app ni desde el servidor. Solo cambia su vínculo.
+- **Quién lo ve:** Gerente, Coordinador y superadmin; Consulta si tiene permiso de `reportes`. El técnico no lo ve.
+- **Vínculo:** `sugerir_vinculo('cliente' | 'equipo' | 'tecnico' | 'sede', texto)` sugiere por similitud (sin tildes, tolera errores de escritura); `vincular_historico(reporte, cliente, equipo, tecnico, sede)` lo confirma el Gerente o el Coordinador, solo con registros de su empresa. No se crean clientes a partir de nombres escritos a mano.
+
+**Configurar en un proyecto en la nube:**
+
+```
+npx supabase db push --remote
+npx supabase functions deploy importar-historico
+npx supabase secrets set SIREP_CLAVE=<clave larga y aleatoria> SIREP_EMPRESA_ID=<id de la empresa>
+```
+
+La clave se le pasa a SIREP por privado y es distinta en pruebas y en producción.
+
+**Probar en local:** `npx supabase functions serve importar-historico --env-file supabase/functions/.env` (con `SIREP_CLAVE` y `SIREP_EMPRESA_ID` en ese archivo) y enviar el ejemplo del contrato a `http://127.0.0.1:54321/functions/v1/importar-historico` con la cabecera `x-sirep-clave`.
 
 ---
 
