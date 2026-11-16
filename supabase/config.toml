@@ -436,6 +436,13 @@ verify_jwt = true
 enabled = true
 verify_jwt = true
 
+# Recibe los reportes en papel que envía SIREP (docs/contrato-historico.md).
+# verify_jwt = false porque SIREP no tiene usuario de RP-TECH: la función
+# se protege con su propia clave (secreto SIREP_CLAVE, cabecera x-sirep-clave).
+[functions.importar-historico]
+enabled = true
+verify_jwt = false
+
 # ---------------------------------------------------------------------------
 # Ajustes por proyecto en la nube. "npx supabase config push --remote=<ref>"
 # toma lo de arriba y, encima, lo del bloque cuyo project_id coincide.
