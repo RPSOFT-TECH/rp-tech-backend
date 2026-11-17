@@ -257,10 +257,6 @@ export async function generarPdf(d: DatosPdf): Promise<Uint8Array> {
   H.texto(tit, (H.W - H.ancho(tit, 13, fb)) / 2, tituloTop + 12, 13, fb);
   const no = `N° ${numero}`;
   H.texto(no, H.W - M - H.ancho(no, 15, fb), tituloTop + 13, 15, fb, ROJO);
-  if (r.numero_fisico) {
-    const nf = `Reporte físico N° ${r.numero_fisico}`;
-    H.texto(nf, H.W - M - H.ancho(nf, 7.5), tituloTop + 24, 7.5, f, GRIS);
-  }
   const tecnicos = [txt(r.tecnico?.nombre_completo), txt(r.adjunto?.nombre_completo)].filter(Boolean).join(" / ");
   H.campo("Técnico", tecnicos, H.W - M - 210, topCab + 62, 210);
 
