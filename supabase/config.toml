@@ -436,6 +436,12 @@ verify_jwt = true
 enabled = true
 verify_jwt = true
 
+# Conformidad a distancia (RPT-S4-T11). verify_jwt = false porque el cliente
+# la usa sin cuenta; se protege con el token del enlace (48 h, un solo uso).
+[functions.conformidad]
+enabled = true
+verify_jwt = false
+
 # Recibe los reportes en papel que envía SIREP (docs/contrato-historico.md).
 # verify_jwt = false porque SIREP no tiene usuario de RP-TECH: la función
 # se protege con su propia clave (secreto SIREP_CLAVE, cabecera x-sirep-clave).
