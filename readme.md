@@ -157,6 +157,10 @@ rp-tech-backend/
 | Casos | casos, historial_estados, correlativos | Adrián |
 | Reportes | reportes, reporte_repuestos, adjuntos, notas, posventas, envios_reporte | Adrián |
 
+### Búsqueda de repuestos (RPT-S4-T03)
+
+`buscar_repuestos(texto)` busca en el catálogo por código o por nombre, con parte del texto y sin distinguir tildes ni mayúsculas ("damp" encuentra "DÁMPER"). Devuelve hasta 20 repuestos activos, primero los que empiezan por el código buscado. Respeta los permisos del catálogo: cada usuario solo ve los de su empresa. Para dar de alta un repuesto basta con código y descripción (`consumible` es `false` por defecto).
+
 ### Multiempresa
 
 - Todas las tablas llevan `empresa_id`, salvo `roles`. Cada usuario solo accede a los datos de su empresa; el superadmin, a todas.
