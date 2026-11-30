@@ -35,7 +35,8 @@ as $$
     )
   -- Primero los que empiezan por el código buscado: el técnico que
   -- conoce el código lo encuentra arriba.
-  order by starts_with(public.normalizar_texto(r.codigo), t.txt) desc, r.descripcion
+  -- coalesce: un repuesto sin código daría null y quedaría primero.
+  order by coalesce(starts_with(public.normalizar_texto(r.codigo), t.txt), false) desc, r.descripcion
   limit 20
 $$;
 

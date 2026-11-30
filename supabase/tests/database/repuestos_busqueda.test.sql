@@ -5,7 +5,7 @@
 -- =========================================================
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(10);
 
 create or replace function pg_temp.como(p_email text) returns void
 language plpgsql as $$
@@ -29,6 +29,7 @@ select lives_ok($$
     ('ZZ-ENC-01', 'Encoder de carro')
 $$, 'El Gerente agrega repuestos');
 insert into public.repuestos (codigo, descripcion, activo) values ('ZZ-DMP-99', 'Damper descontinuado', false);
+insert into public.repuestos (codigo, descripcion) values (null, 'ZZ-DMP-02 aaa repuesto sin código');
 
 -- 2. El técnico no agrega repuestos.
 select pg_temp.como('tecnico1@rptech.test');
@@ -48,7 +49,10 @@ select is((select count(*)::int from public.buscar_repuestos('   ')), 0, 'Texto 
 select is((select codigo from public.buscar_repuestos('zz-dmp-02') limit 1), 'ZZ-DMP-02',
   'Primero el que coincide por código');
 
--- 9. No ve los repuestos de otra empresa.
+select is((select codigo from public.buscar_repuestos('zz-dmp-02') offset 1 limit 1), null,
+  'Un repuesto sin código va después del que coincide por código');
+
+-- 10. No ve los repuestos de otra empresa.
 select pg_temp.como('coordinador@otra.test');
 select is((select count(*)::int from public.buscar_repuestos('damp') where codigo like 'ZZ-%'), 0,
   'Otra empresa no ve estos repuestos');
