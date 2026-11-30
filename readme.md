@@ -266,6 +266,10 @@ supabase.functions.invoke('usuarios', { body: { email, nombre_completo, telefono
 
 Si no se envía contraseña, devuelve una temporal para entregarla al usuario.
 
+**Cambio de contraseña en el primer ingreso (RPT-S3-T09).** Todo usuario nuevo nace con `perfiles.debe_cambiar_clave = true`. El frontend lo lee al iniciar sesión y lo manda a Cambiar contraseña; después de `supabase.auth.updateUser({ password })` llama a `marcar_clave_cambiada()`, que solo apaga el indicador del propio usuario. Para obligar a alguien a cambiarla otra vez, el Gerente pone el indicador en `true`. Los usuarios que ya existían al aplicar la migración quedaron en `false`, y las cuentas de prueba `@rptech.test` también, para entrar en local.
+
+Límite conocido: la base no puede comprobar que la clave realmente cambió (Auth no deja ese dato a las funciones), así que la obligación la aplica el frontend. Un usuario que llamara `marcar_clave_cambiada()` sin cambiarla solo se saltaría su propio cambio, no el de otra persona.
+
 ### Logo y datos de la empresa para el PDF
 
 El Gerente sube el logo al bucket privado `empresas` (`<empresa_id>/logo.png`) y guarda su ruta en el parámetro `pdf.logo`, junto con dirección, teléfonos, correos y redes.
