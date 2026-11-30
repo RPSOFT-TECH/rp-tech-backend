@@ -208,6 +208,10 @@ Para servicios **remotos**, cuando el técnico no está con el cliente para que 
 - `correcciones_frecuentes`: correcciones pendientes agrupadas. El Gerente las aprueba con `aprobar_correccion(dictado, corregido, categoria)`, y la palabra pasa a ser variante del término (o se crea el término), o las descarta con `rechazar_correccion`.
 - `metrica_dictado_semanal`: palabras corregidas por cada 100 dictadas, por semana y proveedor.
 
+### Datos de prueba del rubro (RPT-S4-T04)
+
+`supabase/seeds/03_datos_rubro.sql` agrega 10 empresas (RUC `20777…`), 15 equipos del catálogo de modelos (series `EJ-…`) y 20 casos: 8 atendidos con su reporte cerrado, 4 en atención, 4 programados y 4 por programar. El contenido técnico (fallas, procedimientos, conclusiones y recomendaciones) está adaptado de reportes reales digitalizados por SIREP. Empresas, contactos, teléfonos, direcciones y series son inventados. Los casos se crean con las funciones del flujo. Se suma a `02_clientes_equipos.sql` en lugar de reemplazarlo porque varias pruebas usan esos datos.
+
 ### Multiempresa
 
 - Todas las tablas llevan `empresa_id`, salvo `roles`. Cada usuario solo accede a los datos de su empresa; el superadmin, a todas.
