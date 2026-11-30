@@ -157,6 +157,10 @@ rp-tech-backend/
 | Casos | casos, historial_estados, correlativos | Adrián |
 | Reportes | reportes, reporte_repuestos, adjuntos, notas, posventas, envios_reporte | Adrián |
 
+### Búsqueda de repuestos (RPT-S4-T03)
+
+`buscar_repuestos(texto)` busca en el catálogo por código o por nombre, con parte del texto y sin distinguir tildes ni mayúsculas ("damp" encuentra "DÁMPER"). Devuelve hasta 20 repuestos activos, primero los que empiezan por el código buscado. Respeta los permisos del catálogo: cada usuario solo ve los de su empresa. Para dar de alta un repuesto basta con código y descripción (`consumible` es `false` por defecto).
+
 ### Modelos de equipo (RPT-S4-T02)
 
 `modelos_equipo` es el catálogo de máquinas: línea, marca, modelo, cabezal y N° de cabezales por defecto. Cada empresa nace con los 9 modelos que vende (Subli 1804, Subli 2008, DTF FK-0604, DTF All in One, DTF UV RTR, UV cama plana 6090, Ecosolvente 3204, Calandra 1842 y Láser Textil 1925); la marca, el cabezal y el N° de cabezales los completa el Gerente con los datos del coordinador. Los modelos de otras marcas se agregan desde la pantalla de catálogos.
