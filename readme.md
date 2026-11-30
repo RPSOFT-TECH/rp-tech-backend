@@ -157,6 +157,12 @@ rp-tech-backend/
 | Casos | casos, historial_estados, correlativos | Adrián |
 | Reportes | reportes, reporte_repuestos, adjuntos, notas, posventas, envios_reporte | Adrián |
 
+### Modelos de equipo (RPT-S4-T02)
+
+`modelos_equipo` es el catálogo de máquinas: línea, marca, modelo, cabezal y N° de cabezales por defecto. Cada empresa nace con los 9 modelos que vende (Subli 1804, Subli 2008, DTF FK-0604, DTF All in One, DTF UV RTR, UV cama plana 6090, Ecosolvente 3204, Calandra 1842 y Láser Textil 1925); la marca, el cabezal y el N° de cabezales los completa el Gerente con los datos del coordinador. Los modelos de otras marcas se agregan desde la pantalla de catálogos.
+
+Al registrar un equipo con `modelo_equipo_id`, el trigger `b_equipos_tomar_modelo` copia el nombre y la línea del modelo, y el cabezal y la cantidad si no se indicaron. Los equipos antiguos con el modelo escrito a mano se vincularon solos cuando el texto coincidía exactamente; el resto aparece en la vista `equipos_modelo_por_revisar` (texto y cantidad de equipos) para revisarlos.
+
 ### Multiempresa
 
 - Todas las tablas llevan `empresa_id`, salvo `roles`. Cada usuario solo accede a los datos de su empresa; el superadmin, a todas.
