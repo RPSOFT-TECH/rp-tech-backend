@@ -238,7 +238,7 @@ select is((select numero_visita from public.reportes where id = pg_temp.v('r2'))
 
 -- El técnico 1 recibe además el rol Coordinador (como el coordinador del mes).
 insert into public.usuario_roles (perfil_id, rol_id, desde)
-values ((select tecnico1 from d), (select id from public.roles where codigo = 'coordinador'), current_date);
+values ((select tecnico1 from d), (select id from public.roles where codigo = 'coordinador'), (now() at time zone 'America/Lima')::date);  -- fecha de Lima, como tiene_rol()
 select pg_temp.como('tecnico1@rptech.test');
 select throws_ok($$ select public.registrar_posventa(pg_temp.v('caso'), 'conforme', 'Todo bien') $$, '42501',
   'Fuiste técnico en este caso: lo cierra otro Coordinador o el Gerente', 'Nadie cierra un caso donde fue técnico');
