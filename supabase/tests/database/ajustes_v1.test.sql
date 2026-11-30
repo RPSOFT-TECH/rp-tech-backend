@@ -134,7 +134,7 @@ select pg_temp.vuelve_a_postgres();
 select pg_temp.como('gerente@rptech.test');
 insert into public.usuario_roles (perfil_id, rol_id, desde)
 values ((select id from ids where email = 'tecnico1@rptech.test'),
-        (select id from public.roles where codigo = 'coordinador'), current_date);
+        (select id from public.roles where codigo = 'coordinador'), (now() at time zone 'America/Lima')::date);  -- fecha de Lima, como tiene_rol()
 select pg_temp.vuelve_a_postgres();
 select is(
   (select asignado_por from public.usuario_roles
