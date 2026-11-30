@@ -157,6 +157,10 @@ rp-tech-backend/
 | Casos | casos, historial_estados, correlativos | Adrián |
 | Reportes | reportes, reporte_repuestos, adjuntos, notas, posventas, envios_reporte | Adrián |
 
+### N° de reporte (RPT-S4-T05)
+
+El N° de reporte (`formato_reporte`, por defecto `RT-AAAA-NNNNN`) se asigna al **programar** la visita, para mostrarlo desde ese momento. `registrar_llegada` conserva ese número; solo asigna uno a los reportes programados antes de este cambio. La migración numeró los reportes abiertos que aún no tenían. `historial_unificado` muestra las visitas del sistema que tienen llegada registrada (antes usaba "tiene número" para lo mismo).
+
 ### Multiempresa
 
 - Todas las tablas llevan `empresa_id`, salvo `roles`. Cada usuario solo accede a los datos de su empresa; el superadmin, a todas.
