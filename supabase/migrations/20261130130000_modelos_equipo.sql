@@ -90,6 +90,12 @@ begin
   ) as v(modelo, linea, orden)
   join public.lineas_maquina l on l.empresa_id = p_empresa_id and l.nombre = v.linea
   on conflict (empresa_id, modelo) do nothing;
+
+  -- El modelo se une con su línea por nombre. Si una empresa renombró
+  -- una línea, ese modelo no se crea: se avisa para agregarlo a mano.
+  if (select count(*) from public.modelos_equipo where empresa_id = p_empresa_id) < 9 then
+    raise warning 'La empresa % no recibió los 9 modelos de equipo: revisar los nombres de sus líneas', p_empresa_id;
+  end if;
 end;
 $$;
 
@@ -158,12 +164,16 @@ create trigger b_equipos_tomar_modelo
   before insert or update on public.equipos
   for each row execute function public.equipos_tomar_modelo();
 
--- Vincula los equipos cuyo texto coincide exactamente con un modelo.
+-- Vincula los equipos cuyo texto coincide exactamente con un modelo y
+-- que ya están en la misma línea. Si la línea no coincide, el equipo
+-- queda para revisar: vincularlo cambiaría su línea sin que nadie lo
+-- decida (el trigger copia la línea del modelo).
 update public.equipos e
 set modelo_equipo_id = m.id
 from public.modelos_equipo m
 where e.modelo_equipo_id is null
   and m.empresa_id = e.empresa_id
+  and m.linea_id = e.linea_id
   and public.normalizar_texto(m.modelo) = public.normalizar_texto(e.modelo);
 
 -- Lo que queda por vincular, agrupado por texto, para revisarlo.

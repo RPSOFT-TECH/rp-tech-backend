@@ -4,7 +4,7 @@
 -- =========================================================
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(12);
 
 create temp table emp on commit drop as select nombre, id from public.empresas;
 grant select on emp to authenticated;
@@ -88,7 +88,23 @@ select ok(
     where empresa_id = (select id from emp where nombre = 'RP Tech Demo')),
   'Los equipos sin modelo aparecen para revisar');
 
--- 10. Una empresa nueva nace con los 9 modelos.
+-- 10. Un equipo con el texto de un modelo pero en otra línea no se
+-- vincula solo: se revisa (vincularlo le cambiaría la línea).
+-- Se simula repitiendo el UPDATE de la migración.
+insert into public.equipos (cliente_id, sede_id, linea_id, modelo, numero_serie)
+select cli.id, cli.sede_id, (select id from public.lineas_maquina where empresa_id = cli.empresa_id and nombre = 'DTF'),
+       'DTF UV RTR', 'ZZ-SERIE-LINEA'
+from cli;
+update public.equipos e set modelo_equipo_id = m.id
+from public.modelos_equipo m
+where e.modelo_equipo_id is null and m.empresa_id = e.empresa_id and m.linea_id = e.linea_id
+  and public.normalizar_texto(m.modelo) = public.normalizar_texto(e.modelo);
+select is(
+  (select l.nombre from public.equipos e join public.lineas_maquina l on l.id = e.linea_id
+    where e.numero_serie = 'ZZ-SERIE-LINEA' and e.modelo_equipo_id is null),
+  'DTF', 'Un equipo en otra línea no se vincula ni cambia de línea');
+
+-- 11. Una empresa nueva nace con los 9 modelos.
 insert into public.empresas (nombre) values ('ZZ Empresa T02');
 select is(
   (select count(*)::int from public.modelos_equipo
