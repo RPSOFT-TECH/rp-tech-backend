@@ -55,8 +55,8 @@ select c.ruc, c.id as cliente_id, c.empresa_id,
   (select id from public.contactos where cliente_id = c.id) as contacto_id,
   (select id from public.equipos   where cliente_id = c.id) as equipo_id,
   (select id from public.canales        where empresa_id = c.empresa_id and nombre = 'Llamada') as canal_id,
-  (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Mantenimiento') as tipo_id,
-  (select id from public.modalidades    where empresa_id = c.empresa_id and nombre = 'Presencial') as modalidad_id,
+  (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Mantenimiento general') as tipo_id,
+  (select id from public.modalidades    where empresa_id = c.empresa_id and nombre = 'En el local del cliente') as modalidad_id,
   (select id from public.modos_servicio where empresa_id = c.empresa_id and nombre = 'Garantía del equipo') as m_garantia,
   (select id from public.modos_servicio where empresa_id = c.empresa_id and nombre = 'Facturado') as m_facturado
 from public.clientes c where c.ruc like '20999%';

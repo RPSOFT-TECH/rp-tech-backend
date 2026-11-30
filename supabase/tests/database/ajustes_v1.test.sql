@@ -59,10 +59,12 @@ select pg_temp.vuelve_a_postgres();
 -- ---------------------------------------------------------
 -- 6-8. Catálogos
 -- ---------------------------------------------------------
+-- RPT-S4-T01: el Sprint 4 quita "Otro" de los cabezales. Se desactiva
+-- (no se borra) para que los equipos que lo usan sigan siendo válidos.
 select is(
-  (select count(*)::int from public.modelos_cabezal where nombre = 'Otro'),
-  (select count(*)::int from public.empresas),
-  'Cada empresa tiene el cabezal "Otro"');
+  (select count(*)::int from public.modelos_cabezal where nombre = 'Otro' and activo),
+  0,
+  'El cabezal "Otro" ya no se ofrece');
 select is((select count(*)::int from public.modelos_cabezal where nombre = 'Otros'), 0,
   'Ya no existe el valor "Otros"');
 select is(

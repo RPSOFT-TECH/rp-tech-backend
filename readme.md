@@ -152,10 +152,26 @@ rp-tech-backend/
 | Módulo | Tablas | Responsable |
 |---|---|---|
 | Acceso | empresas, roles, perfiles, usuario_roles | Adrián |
-| Catálogos | tipos_servicio, modos_servicio, modalidades, canales, lineas_maquina, modelos_cabezal, motivos_espera, repuestos | Edwin |
+| Catálogos | tipos_servicio, modos_servicio, modalidades, canales, lineas_maquina, modelos_cabezal, motivos_espera, tintas, repuestos | Edwin |
 | Clientes | clientes, sedes, contactos, equipos | Edwin |
 | Casos | casos, historial_estados, correlativos | Adrián |
 | Reportes | reportes, reporte_repuestos, adjuntos, notas, posventas, envios_reporte | Adrián |
+
+### Valores de los catálogos (Sprint 4)
+
+Desde RPT-S4-T01 (`20261130100000_catalogos_s4.sql`):
+
+| Catálogo | Valores |
+|---|---|
+| `tipos_servicio` | Inspección y diagnóstico, Instalación, Mantenimiento general, Entrenamiento técnico, Perfilación de color |
+| `modos_servicio` | Facturado, Garantía del equipo, Garantía por insumos |
+| `modalidades` (en pantalla: "Atención") | En el local del cliente, En nuestro local, Remoto |
+| `tintas` | Original, De terceros, No se sabe |
+| `modelos_cabezal` | Epson i3200, i1600, 4720, DX5, DX7, XP600, TX800 y Konica 512i |
+
+Los valores viejos se **renombraron en el mismo registro** (Mantenimiento, Capacitación, Garantía de soporte técnico, Presencial y En taller), así los casos ya registrados muestran el nombre nuevo sin cambiar cada caso. El cabezal "Otro" se desactivó, no se borró, para que los equipos que lo usan sigan siendo válidos. El canal de los casos (`casos.canal_id`) pasó a ser opcional porque se quitó del formulario.
+
+Ojo: `sugerir_modo_servicio` busca el modo por su nombre. Si se renombra un modo de servicio, hay que actualizar esa función.
 
 ### N° de reporte (RPT-S4-T05)
 
@@ -202,7 +218,7 @@ Si es otra falla o venció el plazo, se registra un caso nuevo con `caso_origen_
 - Un reporte cerrado no se modifica, para ningún rol. Solo se le agregan notas.
 - Para cerrar el reporte (`cerrar_reporte` dice en un solo mensaje todo lo que falta):
   - siempre: llegada, estado del equipo, estado de los cabezales, tinta, procedimiento (mínimo 20 caracteres) y conclusión;
-  - presencial y en taller, además: limpieza, sistema de protección (y cuál, si es "otro"), voltajes L+N, L+T y N+T, una foto de ingreso, una de salida y las dos firmas con nombre;
+  - en el local del cliente y en nuestro local, además: limpieza, sistema de protección (y cuál, si es "otro"), voltajes L+N, L+T y N+T, una foto de ingreso, una de salida y las dos firmas con nombre;
   - remoto: sin fotos, firmas, voltajes, limpieza ni protección. Qué modalidad es remota lo dice `modalidades.remota`.
   - Opcionales: último mantenimiento, operador, recomendaciones y repuestos.
 - Notas, historial de estados y posventas solo admiten inserción.
