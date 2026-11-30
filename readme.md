@@ -191,6 +191,15 @@ El N° de reporte (`formato_reporte`, por defecto `RT-AAAA-NNNNN`) se asigna al 
 
 `reportes.acompanante_id`: persona en capacitación que va con el técnico. Es opcional y se elige de los técnicos vigentes de la empresa. El Coordinador la asigna o la quita con `asignar_acompanante(reporte, perfil_o_null)` después de `programar_visita`. No puede ser el técnico ni el adjunto, y no cambia con el reporte cerrado.
 
+### Conformidad a distancia (RPT-S4-T11)
+
+Para servicios **remotos**, cuando el técnico no está con el cliente para que firme:
+
+1. El técnico llena el reporte y llama a `crear_conformidad_remota(reporte, resultado, requerimiento)`. La base comprueba, con la misma función `cerrar_reporte` (probada y deshecha), que al reporte no le falte nada; si falta algo, no se crea el enlace. Devuelve un token que solo se muestra esa vez (la base guarda su huella SHA-256), vence a las 48 h y anula los enlaces anteriores del reporte. Se guarda la hora de salida de ese momento, no la de la firma.
+2. La app arma el enlace `<app>/conformidad/<token>`. El técnico lo copia para WhatsApp o lo envía por correo con la función `conformidad` (`accion: "enviar"`, con sesión; solo el técnico de la visita o el Coordinador).
+3. El cliente abre el enlace sin cuenta. La página pública usa la función `conformidad` (`verify_jwt = false`): `accion: "ver"` muestra el reporte y `accion: "firmar"` sube la firma (PNG de hasta 300 KB) y llama a `firmar_conformidad_remota`, que solo puede usar el rol de servicio. El reporte se cierra con `cerrar_reporte` en nombre del técnico, con el resultado que él eligió.
+4. Después se genera el PDF y se envía al cliente con `reporte-pdf`, que acepta esta llamada interna con la clave de servicio y registra el envío a nombre del técnico.
+
 ### Multiempresa
 
 - Todas las tablas llevan `empresa_id`, salvo `roles`. Cada usuario solo accede a los datos de su empresa; el superadmin, a todas.
