@@ -187,6 +187,10 @@ Ojo: `sugerir_modo_servicio` busca el modo por su nombre. Si se renombra un modo
 
 El N° de reporte (`formato_reporte`, por defecto `RT-AAAA-NNNNN`) se asigna al **programar** la visita, para mostrarlo desde ese momento. `registrar_llegada` conserva ese número; solo asigna uno a los reportes programados antes de este cambio. La migración numeró los reportes abiertos que aún no tenían. `historial_unificado` muestra las visitas del sistema que tienen llegada registrada (antes usaba "tiene número" para lo mismo).
 
+### Acompañante de la visita (RPT-S4-T05)
+
+`reportes.acompanante_id`: persona en capacitación que va con el técnico. Es opcional y se elige de los técnicos vigentes de la empresa. El Coordinador la asigna o la quita con `asignar_acompanante(reporte, perfil_o_null)` después de `programar_visita`. No puede ser el técnico ni el adjunto, y no cambia con el reporte cerrado.
+
 ### Multiempresa
 
 - Todas las tablas llevan `empresa_id`, salvo `roles`. Cada usuario solo accede a los datos de su empresa; el superadmin, a todas.
