@@ -200,6 +200,14 @@ Para servicios **remotos**, cuando el técnico no está con el cliente para que 
 3. El cliente abre el enlace sin cuenta. La página pública usa la función `conformidad` (`verify_jwt = false`): `accion: "ver"` muestra el reporte y `accion: "firmar"` sube la firma (PNG de hasta 300 KB) y llama a `firmar_conformidad_remota`, que solo puede usar el rol de servicio. El reporte se cierra con `cerrar_reporte` en nombre del técnico, con el resultado que él eligió.
 4. Después se genera el PDF y se envía al cliente con `reporte-pdf`, que acepta esta llamada interna con la clave de servicio y registra el envío a nombre del técnico.
 
+### Glosario del dictado (RPT-S4-T13 y T14)
+
+- `glosario`: término correcto, variantes (cómo se oye o se escribe mal) y categoría (repuesto, parte, cabezal, software, falla o acción). Cada empresa nace con los términos del Sprint 4 (cap, damper, wiper, encoder, capping station, carriage board, i3200, PrintExp, Flexiprint, test de inyectores, alcohol isopropílico) y sus variantes frecuentes. Lo editan el Gerente y el Superadministrador.
+- `vocabulario_dictado`: glosario más cabezales, repuestos y modelos de equipo activos. Es lo que se envía al proveedor de transcripción.
+- `registrar_dictado(palabras, correcciones, proveedor)`: el técnico registra cada dictado insertado y las palabras que corrigió a mano (`[{dictado, corregido}]`).
+- `correcciones_frecuentes`: correcciones pendientes agrupadas. El Gerente las aprueba con `aprobar_correccion(dictado, corregido, categoria)`, y la palabra pasa a ser variante del término (o se crea el término), o las descarta con `rechazar_correccion`.
+- `metrica_dictado_semanal`: palabras corregidas por cada 100 dictadas, por semana y proveedor.
+
 ### Multiempresa
 
 - Todas las tablas llevan `empresa_id`, salvo `roles`. Cada usuario solo accede a los datos de su empresa; el superadmin, a todas.
