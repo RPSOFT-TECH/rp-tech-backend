@@ -51,7 +51,7 @@ select c.id as cliente_id, c.empresa_id,
   (select id from public.equipos   where cliente_id = c.id) as equipo_id,
   (select id from public.canales        where empresa_id = c.empresa_id and nombre = 'WhatsApp') as canal_id,
   (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Inspección y diagnóstico') as tipo_id,
-  (select id from public.modalidades    where empresa_id = c.empresa_id and nombre = 'Presencial') as modalidad_id,
+  (select id from public.modalidades    where empresa_id = c.empresa_id and nombre = 'En el local del cliente') as modalidad_id,
   (select id from public.modos_servicio where empresa_id = c.empresa_id and nombre = 'Garantía del equipo') as modo_id,
   (select id from public.motivos_espera where empresa_id = c.empresa_id and nombre = 'Pieza o repuesto') as motivo_pieza,
   (select id from public.motivos_espera where empresa_id = c.empresa_id and nombre = 'Otro') as motivo_otro,
@@ -238,7 +238,7 @@ select is((select numero_visita from public.reportes where id = pg_temp.v('r2'))
 
 -- El técnico 1 recibe además el rol Coordinador (como el coordinador del mes).
 insert into public.usuario_roles (perfil_id, rol_id, desde)
-values ((select tecnico1 from d), (select id from public.roles where codigo = 'coordinador'), current_date);
+values ((select tecnico1 from d), (select id from public.roles where codigo = 'coordinador'), (now() at time zone 'America/Lima')::date);  -- fecha de Lima, como tiene_rol()
 select pg_temp.como('tecnico1@rptech.test');
 select throws_ok($$ select public.registrar_posventa(pg_temp.v('caso'), 'conforme', 'Todo bien') $$, '42501',
   'Fuiste técnico en este caso: lo cierra otro Coordinador o el Gerente', 'Nadie cierra un caso donde fue técnico');

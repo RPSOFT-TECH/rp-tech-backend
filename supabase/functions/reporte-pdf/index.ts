@@ -37,11 +37,16 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Usa POST" }, 405);
 
-  // 1. Quién llama
+  // 1. Quién llama. RPT-S4-T11: la función "conformidad" llama con la clave
+  // de servicio cuando el cliente firma a distancia (no hay usuario en la app).
+  // Esa clave solo existe en el servidor.
   const authorization = req.headers.get("Authorization") ?? "";
-  const usuario = createClient(URL_SB, ANON, { global: { headers: { Authorization: authorization } } });
-  const { data: { user } } = await usuario.auth.getUser(authorization.replace(/^Bearer /i, ""));
-  if (!user) return json({ error: "Inicia sesión" }, 401);
+  const esSistema = authorization === `Bearer ${SERVICIO}`;
+  const usuario = createClient(URL_SB, esSistema ? SERVICIO : ANON, { global: { headers: { Authorization: authorization } } });
+  const user = esSistema
+    ? null
+    : (await usuario.auth.getUser(authorization.replace(/^Bearer /i, ""))).data.user;
+  if (!esSistema && !user) return json({ error: "Inicia sesión" }, 401);
 
   let cuerpo: { reporte_id?: string; enviar?: boolean; para?: string } = {};
   try { cuerpo = await req.json(); } catch { /* sin cuerpo */ }
@@ -51,11 +56,13 @@ Deno.serve(async (req) => {
   // 2. Puede verlo (RLS) y puede enviarlo (técnico de la visita, Coordinador o Gerente)
   const { data: visible } = await usuario.from("reportes").select("id, empresa_id, tecnico_id, cerrado").eq("id", cuerpo.reporte_id).maybeSingle();
   if (!visible) return json({ error: "Reporte no encontrado" }, 404);
-  const [{ data: esCoord }, { data: esGerente }] = await Promise.all([
-    usuario.rpc("es_coordinador_de", { p_empresa: visible.empresa_id }),
-    usuario.rpc("tiene_rol", { p_codigo: "gerente" }),
-  ]);
-  if (!(visible.tecnico_id === user.id || esCoord || esGerente)) {
+  const [{ data: esCoord }, { data: esGerente }] = esSistema
+    ? [{ data: true }, { data: true }]
+    : await Promise.all([
+      usuario.rpc("es_coordinador_de", { p_empresa: visible.empresa_id }),
+      usuario.rpc("tiene_rol", { p_codigo: "gerente" }),
+    ]);
+  if (!(visible.tecnico_id === user?.id || esCoord || esGerente)) {
     return json({ error: "Solo el técnico de la visita, el Coordinador o el Gerente envían el reporte" }, 403);
   }
   if (!visible.cerrado) return json({ error: "El PDF se genera cuando el reporte está cerrado" }, 409);
@@ -130,7 +137,7 @@ Deno.serve(async (req) => {
     }
     if (envios.length) {
       await admin.from("envios_reporte").insert(envios.map((e) => ({
-        empresa_id: r.empresa_id, reporte_id: r.id, canal: e.canal, destino: e.destino, estado: e.estado, detalle: e.detalle, enviado_por: user.id,
+        empresa_id: r.empresa_id, reporte_id: r.id, canal: e.canal, destino: e.destino, estado: e.estado, detalle: e.detalle, enviado_por: user?.id ?? r.tecnico_id,
       })));
     }
   }

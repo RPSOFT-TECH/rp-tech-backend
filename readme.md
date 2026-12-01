@@ -152,10 +152,69 @@ rp-tech-backend/
 | Módulo | Tablas | Responsable |
 |---|---|---|
 | Acceso | empresas, roles, perfiles, usuario_roles | Adrián |
-| Catálogos | tipos_servicio, modos_servicio, modalidades, canales, lineas_maquina, modelos_cabezal, motivos_espera, repuestos | Edwin |
+| Catálogos | tipos_servicio, modos_servicio, modalidades, canales, lineas_maquina, modelos_cabezal, motivos_espera, tintas, repuestos | Edwin |
 | Clientes | clientes, sedes, contactos, equipos | Edwin |
 | Casos | casos, historial_estados, correlativos | Adrián |
 | Reportes | reportes, reporte_repuestos, adjuntos, notas, posventas, envios_reporte | Adrián |
+
+### Búsqueda de repuestos (RPT-S4-T03)
+
+`buscar_repuestos(texto)` busca en el catálogo por código o por nombre, con parte del texto y sin distinguir tildes ni mayúsculas ("damp" encuentra "DÁMPER"). Devuelve hasta 20 repuestos activos, primero los que empiezan por el código buscado. Respeta los permisos del catálogo: cada usuario solo ve los de su empresa. Para dar de alta un repuesto basta con código y descripción (`consumible` es `false` por defecto).
+
+### Modelos de equipo (RPT-S4-T02)
+
+`modelos_equipo` es el catálogo de máquinas: línea, marca, modelo, cabezal y N° de cabezales por defecto. Cada empresa nace con los 9 modelos que vende (Subli 1804, Subli 2008, DTF FK-0604, DTF All in One, DTF UV RTR, UV cama plana 6090, Ecosolvente 3204, Calandra 1842 y Láser Textil 1925); la marca, el cabezal y el N° de cabezales los completa el Gerente con los datos del coordinador. Los modelos de otras marcas se agregan desde la pantalla de catálogos.
+
+Al registrar un equipo con `modelo_equipo_id`, el trigger `b_equipos_tomar_modelo` copia el nombre y la línea del modelo, y el cabezal y la cantidad si no se indicaron. Los equipos antiguos con el modelo escrito a mano se vincularon solos cuando el texto coincidía exactamente; el resto aparece en la vista `equipos_modelo_por_revisar` (texto y cantidad de equipos) para revisarlos.
+
+### Valores de los catálogos (Sprint 4)
+
+Desde RPT-S4-T01 (`20261130100000_catalogos_s4.sql`):
+
+| Catálogo | Valores |
+|---|---|
+| `tipos_servicio` | Inspección y diagnóstico, Instalación, Mantenimiento general, Entrenamiento técnico, Perfilación de color |
+| `modos_servicio` | Facturado, Garantía del equipo, Garantía por insumos |
+| `modalidades` (en pantalla: "Atención") | En el local del cliente, En nuestro local, Remoto |
+| `tintas` | Original, De terceros, No se sabe |
+| `modelos_cabezal` | Epson i3200, i1600, 4720, DX5, DX7, XP600, TX800 y Konica 512i |
+
+Los valores viejos se **renombraron en el mismo registro** (Mantenimiento, Capacitación, Garantía de soporte técnico, Presencial y En taller), así los casos ya registrados muestran el nombre nuevo sin cambiar cada caso. El cabezal "Otro" se desactivó, no se borró, para que los equipos que lo usan sigan siendo válidos. El canal de los casos (`casos.canal_id`) pasó a ser opcional porque se quitó del formulario.
+
+Ojo: `sugerir_modo_servicio` busca el modo por su nombre. Si se renombra un modo de servicio, hay que actualizar esa función.
+
+### N° de reporte (RPT-S4-T05)
+
+El N° de reporte (`formato_reporte`, por defecto `RT-AAAA-NNNNN`) se asigna al **programar** la visita, para mostrarlo desde ese momento. `registrar_llegada` conserva ese número; solo asigna uno a los reportes programados antes de este cambio. La migración numeró los reportes abiertos que aún no tenían. `historial_unificado` muestra las visitas del sistema que tienen llegada registrada (antes usaba "tiene número" para lo mismo).
+
+### Acompañante de la visita (RPT-S4-T05)
+
+`reportes.acompanante_id`: persona en capacitación que va con el técnico. Es opcional y se elige de los técnicos vigentes de la empresa. El Coordinador la asigna o la quita con `asignar_acompanante(reporte, perfil_o_null)` después de `programar_visita`. No puede ser el técnico ni el adjunto, y no cambia con el reporte cerrado.
+
+### Conformidad a distancia (RPT-S4-T11)
+
+Para servicios **remotos**, cuando el técnico no está con el cliente para que firme:
+
+1. El técnico llena el reporte y llama a `crear_conformidad_remota(reporte, resultado, requerimiento)`. La base comprueba, con la misma función `cerrar_reporte` (probada y deshecha), que al reporte no le falte nada; si falta algo, no se crea el enlace. Devuelve un token que solo se muestra esa vez (la base guarda su huella SHA-256), vence a las 48 h y anula los enlaces anteriores del reporte. Se guarda la hora de salida de ese momento, no la de la firma.
+2. La app arma el enlace `<app>/conformidad/<token>`. El técnico lo copia para WhatsApp o lo envía por correo con la función `conformidad` (`accion: "enviar"`, con sesión; solo el técnico de la visita o el Coordinador).
+3. El cliente abre el enlace sin cuenta. La página pública usa la función `conformidad` (`verify_jwt = false`): `accion: "ver"` muestra el reporte y `accion: "firmar"` sube la firma (PNG de hasta 300 KB) y llama a `firmar_conformidad_remota`, que solo puede usar el rol de servicio. El reporte se cierra con `cerrar_reporte` en nombre del técnico, con el resultado que él eligió.
+4. Después se genera el PDF y se envía al cliente con `reporte-pdf`, que acepta esta llamada interna con la clave de servicio y registra el envío a nombre del técnico.
+
+### Glosario del dictado (RPT-S4-T13 y T14)
+
+- `glosario`: término correcto, variantes (cómo se oye o se escribe mal) y categoría (repuesto, parte, cabezal, software, falla o acción). Cada empresa nace con los términos del Sprint 4 (cap, damper, wiper, encoder, capping station, carriage board, i3200, PrintExp, Flexiprint, test de inyectores, alcohol isopropílico) y sus variantes frecuentes. Lo editan el Gerente y el Superadministrador.
+- `vocabulario_dictado`: glosario más cabezales, repuestos y modelos de equipo activos. Es lo que se envía al proveedor de transcripción.
+- `registrar_dictado(palabras, correcciones, proveedor)`: el técnico registra cada dictado insertado y las palabras que corrigió a mano (`[{dictado, corregido}]`).
+- `correcciones_frecuentes`: correcciones pendientes agrupadas. El Gerente las aprueba con `aprobar_correccion(dictado, corregido, categoria)`, y la palabra pasa a ser variante del término (o se crea el término), o las descarta con `rechazar_correccion`.
+- `metrica_dictado_semanal`: palabras corregidas por cada 100 dictadas, por semana y proveedor.
+
+### Datos de prueba del rubro (RPT-S4-T04)
+
+`supabase/seeds/03_datos_rubro.sql` agrega 10 empresas (RUC `20777…`), 15 equipos del catálogo de modelos (series `EJ-…`) y 20 casos: 8 atendidos con su reporte cerrado, 4 en atención, 4 programados y 4 por programar. El contenido técnico (fallas, procedimientos, conclusiones y recomendaciones) está adaptado de reportes reales digitalizados por SIREP. Empresas, contactos, teléfonos, direcciones y series son inventados. Los casos se crean con las funciones del flujo. Se suma a `02_clientes_equipos.sql` en lugar de reemplazarlo porque varias pruebas usan esos datos.
+
+### Nombre del PDF en el histórico
+
+Quien escanea nombra cada PDF con el cliente y un correlativo (`CREARTE_03.pdf` es el 3.er reporte escaneado de CREARTE). SIREP lo envía en `datos_originales.nombre_archivo`; al importar, RP-TECH lo guarda en `reportes_historicos.nombre_archivo` y calcula `cliente_archivo` (`CREARTE`) con `cliente_desde_archivo()`. La pantalla Histórico lo usa para sugerir el cliente. Los reportes importados antes se completan una sola vez con `completar_nombres_archivo('[{"sirep_id": "...", "nombre_archivo": "..."}]')` (Gerente o Superadministrador; solo llena los vacíos). El resto del histórico sigue cerrado.
 
 ### Multiempresa
 
@@ -198,7 +257,7 @@ Si es otra falla o venció el plazo, se registra un caso nuevo con `caso_origen_
 - Un reporte cerrado no se modifica, para ningún rol. Solo se le agregan notas.
 - Para cerrar el reporte (`cerrar_reporte` dice en un solo mensaje todo lo que falta):
   - siempre: llegada, estado del equipo, estado de los cabezales, tinta, procedimiento (mínimo 20 caracteres) y conclusión;
-  - presencial y en taller, además: limpieza, sistema de protección (y cuál, si es "otro"), voltajes L+N, L+T y N+T, una foto de ingreso, una de salida y las dos firmas con nombre;
+  - en el local del cliente y en nuestro local, además: limpieza, sistema de protección (y cuál, si es "otro"), voltajes L+N, L+T y N+T, una foto de ingreso, una de salida y las dos firmas con nombre;
   - remoto: sin fotos, firmas, voltajes, limpieza ni protección. Qué modalidad es remota lo dice `modalidades.remota`.
   - Opcionales: último mantenimiento, operador, recomendaciones y repuestos.
 - Notas, historial de estados y posventas solo admiten inserción.
@@ -261,6 +320,10 @@ supabase.functions.invoke('usuarios', { body: { email, nombre_completo, telefono
 ```
 
 Si no se envía contraseña, devuelve una temporal para entregarla al usuario.
+
+**Cambio de contraseña en el primer ingreso (RPT-S3-T09).** Todo usuario nuevo nace con `perfiles.debe_cambiar_clave = true`. El frontend lo lee al iniciar sesión y lo manda a Cambiar contraseña; después de `supabase.auth.updateUser({ password })` llama a `marcar_clave_cambiada()`, que solo apaga el indicador del propio usuario. Para obligar a alguien a cambiarla otra vez, el Gerente pone el indicador en `true`. Los usuarios que ya existían al aplicar la migración quedaron en `false`, y las cuentas de prueba `@rptech.test` también, para entrar en local.
+
+Límite conocido: la base no puede comprobar que la clave realmente cambió (Auth no deja ese dato a las funciones), así que la obligación la aplica el frontend. Un usuario que llamara `marcar_clave_cambiada()` sin cambiarla solo se saltaría su propio cambio, no el de otra persona.
 
 ### Logo y datos de la empresa para el PDF
 

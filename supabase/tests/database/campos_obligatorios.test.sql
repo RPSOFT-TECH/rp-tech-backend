@@ -46,8 +46,8 @@ select c.id as cliente_id, c.empresa_id,
   (select id from public.contactos where cliente_id = c.id) as contacto_id,
   (select id from public.equipos   where cliente_id = c.id) as equipo_id,
   (select id from public.canales        where empresa_id = c.empresa_id and nombre = 'Llamada') as canal_id,
-  (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Mantenimiento') as tipo_id,
-  (select id from public.modalidades    where empresa_id = c.empresa_id and nombre = 'Presencial') as presencial,
+  (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Mantenimiento general') as tipo_id,
+  (select id from public.modalidades    where empresa_id = c.empresa_id and nombre = 'En el local del cliente') as presencial,
   (select id from public.modalidades    where empresa_id = c.empresa_id and nombre = 'Remoto') as remoto,
   (select id from public.modos_servicio where empresa_id = c.empresa_id and nombre = 'Garantía del equipo') as modo_id,
   (select id from auth.users where email = 'tecnico1@rptech.test') as tecnico1
@@ -126,7 +126,7 @@ select is((select (ultimo_mantenimiento is null and operador is null and recomen
   'Último mantenimiento, operador y recomendaciones son opcionales');
 
 -- Taller se trata como presencial
-select is((select remota from public.modalidades where empresa_id = (select empresa_id from d) and nombre = 'En taller'), false,
+select is((select remota from public.modalidades where empresa_id = (select empresa_id from d) and nombre = 'En nuestro local'), false,
   'En taller exige lo mismo que presencial');
 
 -- ---------------------------------------------------------
@@ -150,10 +150,10 @@ select is((select estado from public.casos c join public.reportes r on r.caso_id
 -- El Gerente puede marcar otra modalidad como remota desde el catálogo
 select pg_temp.como('gerente@rptech.test');
 select lives_ok($$ update public.modalidades set remota = true
-                   where empresa_id = (select empresa_id from d) and nombre = 'En taller' $$,
+                   where empresa_id = (select empresa_id from d) and nombre = 'En nuestro local' $$,
   'El Gerente cambia si una modalidad es remota');
 select pg_temp.vuelve_a_postgres();
-select is((select remota from public.modalidades where empresa_id = (select empresa_id from d) and nombre = 'En taller'), true,
+select is((select remota from public.modalidades where empresa_id = (select empresa_id from d) and nombre = 'En nuestro local'), true,
   'El cambio queda guardado');
 
 select * from finish();

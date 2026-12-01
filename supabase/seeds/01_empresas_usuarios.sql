@@ -77,3 +77,9 @@ begin
   end loop;
 end;
 $$;
+
+-- RPT-S3-T09: las cuentas de prueba no piden cambio de contraseña, para
+-- poder entrar con ellas en local. Los usuarios reales sí lo piden.
+update public.perfiles p set debe_cambiar_clave = false
+from auth.users u
+where u.id = p.id and u.email like '%@rptech.test';

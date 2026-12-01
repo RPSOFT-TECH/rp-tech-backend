@@ -4,7 +4,7 @@
 -- =========================================================
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(47);
+select plan(50);
 
 -- Simula una sesión del usuario con ese correo.
 create or replace function pg_temp.como(p_email text) returns void
@@ -84,8 +84,9 @@ select pg_temp.como('coordinador@rptech.test');
 
 select is((select count(*)::int from public.buscar_clientes('grafica')),
   0, 'Un cliente inactivo no aparece en la búsqueda');
-select is((select count(*)::int from public.buscar_clientes('a')),
-  9, 'El cliente inactivo ya no cuenta en el total');
+-- RPT-S4-T04: con los datos del rubro el total cambia; se comprueba la regla.
+select ok(not exists (select 1 from public.buscar_clientes('a') b join public.clientes c on c.id = b.id where not c.activo),
+  'El cliente inactivo ya no cuenta en el total');
 
 select pg_temp.vuelve_a_postgres();
 update public.clientes set activo = true where razon_social = 'GRÁFICA MODERNA S.A.C.';
@@ -95,9 +96,8 @@ select pg_temp.como('coordinador@rptech.test');
 -- 17. Orden por razón social
 -- =========================================================
 select is(
-  (select string_agg(razon_social, '|' order by razon_social)
-     from (select razon_social from public.buscar_clientes('a') limit 3) s),
-  'ACABADOS PREMIUM S.A.C.|COLOR Y TEXTURA S.A.C.|ESTAMPADOS PERÚ S.R.L.',
+  (select array_agg(razon_social) from public.buscar_clientes('a')),
+  (select array_agg(razon_social order by razon_social) from public.buscar_clientes('a')),
   'Los resultados vienen ordenados por razón social');
 
 -- =========================================================
@@ -141,8 +141,9 @@ select is((select count(*)::int from public.equipos
 -- =========================================================
 -- 27-44. Los datos de prueba del seed
 -- =========================================================
+-- Datos de 02_clientes_equipos.sql (los del rubro, 03_datos_rubro.sql, tienen RUC 20777… y series EJ-).
 select is((select count(*)::int from public.clientes
-             where empresa_id = (select id from public.empresas where nombre = 'RP Tech Demo')),
+             where empresa_id = (select id from public.empresas where nombre = 'RP Tech Demo') and ruc not like '20777%'),
   10, 'RP Tech Demo tiene 10 clientes de prueba');
 select is((select count(*)::int from public.clientes
              where empresa_id = (select id from public.empresas where nombre = 'Otra Empresa Demo')),
@@ -157,7 +158,7 @@ select ok((select count(*) from public.clientes
              where empresa_id = (select id from public.empresas where nombre = 'RP Tech Demo')
                and soporte_vigente) >= 2,
   'RP Tech Demo tiene al menos 2 clientes con soporte vigente');
-select is((select count(*)::int from public.clientes where soporte_vigente), 4,
+select is((select count(*)::int from public.clientes where soporte_vigente and ruc not like '20777%'), 4,
   'Hay 4 clientes con soporte vigente en total (3 de RP Tech Demo y 1 de Otra)');
 
 -- Contactos: de 1 a 3 por cliente.
@@ -175,7 +176,7 @@ select ok((select count(*) = 0 from (
 
 -- Equipos: 15 en RP Tech Demo, repartidos entre las 8 líneas.
 select is((select count(*)::int from public.equipos
-             where empresa_id = (select id from public.empresas where nombre = 'RP Tech Demo')),
+             where empresa_id = (select id from public.empresas where nombre = 'RP Tech Demo') and numero_serie not like 'EJ-%'),
   15, 'RP Tech Demo tiene 15 equipos de prueba');
 select is((select count(distinct linea_id)::int from public.equipos
              where empresa_id = (select id from public.empresas where nombre = 'RP Tech Demo')),
@@ -185,11 +186,11 @@ select is((select count(*)::int from public.equipos
   2, 'Otra Empresa Demo tiene 2 equipos de prueba');
 
 -- Láser, láser textil y calandra van sin cabezal.
-select is((select count(*)::int from public.equipos where cabezal_modelo_id is null), 5,
+select is((select count(*)::int from public.equipos where cabezal_modelo_id is null and numero_serie not like 'EJ-%'), 5,
   'Hay 5 equipos sin cabezal');
 select is((select count(*)::int from public.equipos eq
              join public.lineas_maquina l on l.id = eq.linea_id
-             where eq.cabezal_modelo_id is null
+             where eq.cabezal_modelo_id is null and eq.numero_serie not like 'EJ-%'
                and l.nombre in ('Láser', 'Láser textil', 'Calandra')), 5,
   'Los equipos sin cabezal son láser, láser textil y calandra');
 
@@ -240,6 +241,13 @@ select ok(exists (select 1 from public.buscar_clientes('a')
 select ok(not exists (select 1 from public.buscar_clientes('a')
                        where razon_social = 'SERIGRAFÍA ANDINA S.A.C.'),
   'Con más de 10 coincidencias, la búsqueda corta en la décima');
+
+-- RPT-S4-T04: datos de prueba del rubro (03_datos_rubro.sql).
+select is((select count(*)::int from public.clientes where ruc like '20777%'), 10, 'Datos del rubro: 10 empresas');
+select is((select count(*)::int from public.equipos where numero_serie like 'EJ-%' and modelo_equipo_id is not null), 15,
+  'Datos del rubro: 15 equipos del catálogo de modelos');
+select is((select count(*)::int from public.casos c join public.clientes cl on cl.id = c.cliente_id where cl.ruc like '20777%'), 20,
+  'Datos del rubro: 20 casos');
 
 select * from finish();
 rollback;

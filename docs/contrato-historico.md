@@ -122,6 +122,7 @@ SIREP arma la lista así:
 | `corregido_por` | `revisado_por` | Nombre de quien lo revisó en la bandeja |
 | `fecha_correccion` | `revisado_en` | Fecha y hora ISO 8601 con zona |
 | `campos_extraidos` y lo que no encaje | `datos_originales` | Objeto JSON con todo lo leído que no tiene columna |
+| `escaneos.metadatos.filename` | `datos_originales.nombre_archivo` | Nombre del PDF que se subió (`CREARTE_03.pdf`). RP-TECH lo guarda en `nombre_archivo` y separa el cliente en `cliente_archivo` (`CREARTE`) para relacionar con el cliente. Opcional; no cambia la versión del contrato |
 
 `revision_campos` es la «confianza por campo» del documento del sprint. SIREP ya la guarda en `campos_extraidos`. La pantalla Histórico marca los campos con confianza `baja` o con estado `ilegible`.
 
