@@ -19,7 +19,10 @@ este documento cierra lo que allí quedaba **pendiente de acuerdo**
 
 Secretos que hay que crear en RP-TECH (Edge Functions → Secrets):
 
-- `SIMON_CLAVE`: texto aleatorio de 32 caracteres o más.
+- `SIMON_CLAVE`: texto aleatorio de 32 caracteres o más. Generarlo, por
+  ejemplo, con `openssl rand -hex 32`. Se guarda igual en SIMON
+  (`RP_TECH_CLAVE`). Para rotarla: cambiarla en los dos lados a la vez; los
+  intentos con una clave incorrecta quedan en los registros de la función.
 - `SIMON_EMPRESA_ID`: id de la empresa de RP-TECH que muestra la pantalla.
 
 ## Consulta por cambios (para gastar poca transferencia)
@@ -27,22 +30,31 @@ Secretos que hay que crear en RP-TECH (Edge Functions → Secrets):
 | Parámetro | Uso |
 | --- | --- |
 | *(sin parámetros)* | Carga inicial: servicios abiertos y los cerrados o anulados del último día. |
-| `cambios_desde=<ISO 8601>` | Solo los servicios que cambiaron desde ese instante (el caso o su última visita). |
+| `cambios_desde=<ISO 8601 con zona>` | Solo los servicios que cambiaron desde ese instante (el caso o su última visita). Ej.: `2026-12-02T15:04:05.123456+00:00`. |
+| `despues_de=<numero_orden>` | Solo para seguir una página (ver abajo). Requiere `cambios_desde`. |
 
-La respuesta trae `generado_en`: es el cursor de la siguiente consulta.
-Se recomienda restarle unos segundos (por ejemplo 5) para cubrir la
-diferencia de relojes: volver a recibir un servicio no duplica nada, porque
-SIMON lo actualiza por `numero_orden`.
+Cada respuesta trae como mucho 500 servicios, ordenados por
+`actualizado_en` y `numero_orden`:
+
+- `hay_mas = true`: quedan más. Pedir de nuevo con los dos valores de
+  `siguiente` (`cambios_desde` y `despues_de`) **tal cual**, sin convertirlos
+  (llevan microsegundos). Repetir hasta que `hay_mas` sea `false`.
+- `hay_mas = false`: la copia está al día. La próxima consulta usa
+  `generado_en` como `cambios_desde`, restándole unos segundos (por ejemplo
+  5) para cubrir la diferencia de relojes. Volver a recibir un servicio no
+  duplica nada, porque SIMON lo actualiza por `numero_orden`.
 
 Con este esquema SIMON puede consultar cada 20–30 segundos (su requisito es
 que un servicio aparezca en menos de un minuto) y la mayoría de respuestas
-vienen vacías.
+vienen vacías (unos 60 bytes).
 
 ## Respuesta
 
 ```json
 {
   "generado_en": "2026-12-02T15:04:05.000Z",
+  "hay_mas": false,
+  "siguiente": null,
   "servicios": [
     {
       "numero_orden": "OS-2026-00152",
@@ -82,5 +94,5 @@ No se entregan teléfonos, contactos, correos ni direcciones.
 | Código | Cuándo |
 | --- | --- |
 | 401 `clave_invalida` | Falta la cabecera o la clave no coincide. |
-| 422 `cursor_invalido` | `cambios_desde` no es una fecha válida. |
-| 500 `error_interno` | Faltan los secretos o falló la base. SIMON conserva su última copia. |
+| 422 `cursor_invalido` | `cambios_desde` no es una fecha ISO 8601 con zona, o llega `despues_de` sin `cambios_desde`. |
+| 500 `error_interno` | Falta `SIMON_EMPRESA_ID` o falló la base. SIMON conserva su última copia. |
