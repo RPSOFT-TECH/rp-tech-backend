@@ -6,7 +6,7 @@
 -- =========================================================
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(10);
 
 create or replace function pg_temp.como(p_email text) returns void
 language plpgsql as $$
@@ -111,7 +111,17 @@ select pg_temp.vuelve_a_postgres();
 select is((select cliente_archivo from public.reportes_historicos where sirep_id = 'aaaaaaaa-0000-0000-0000-000000000001'), 'CREARTE',
   'El reporte completado ya tiene su cliente');
 
--- 8. El resto del reporte sigue cerrado.
+-- 8. Desde el SQL Editor (sesión directa, sin claims) también se puede.
+select pg_temp.como_servidor();
+insert into res select 'sin2', public.importar_historico(
+  (select id from emp where nombre = 'RP Tech Demo'),
+  (select d - 'datos_originales' || jsonb_build_object('sirep_id', 'aaaaaaaa-0000-0000-0000-000000000002', 'numero_talonario', '009992') from envio),
+  'x/sin2.pdf');
+select pg_temp.vuelve_a_postgres();
+select is(public.completar_nombres_archivo('[{"sirep_id":"aaaaaaaa-0000-0000-0000-000000000002","nombre_archivo":"GRAFINCA_04.pdf"}]'), 1,
+  'Desde el SQL Editor también se completa');
+
+-- 9. El resto del reporte sigue cerrado.
 select throws_ok($$ update public.reportes_historicos set procedimiento = 'cambiado' where sirep_id = 'aaaaaaaa-0000-0000-0000-000000000001' $$,
   '42501', null, 'El histórico sigue cerrado para lo demás');
 

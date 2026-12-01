@@ -76,6 +76,7 @@ $$;
 -- Carga única de los nombres de los reportes ya importados.
 -- p_filas: [{"sirep_id": "...", "nombre_archivo": "CREARTE_03.pdf"}, ...]
 -- Solo completa los que no tienen nombre. Devuelve cuántos completó.
+-- La usan el Gerente, el Superadministrador o el SQL Editor de Supabase.
 create or replace function public.completar_nombres_archivo(p_filas jsonb)
 returns integer
 language plpgsql
@@ -84,8 +85,11 @@ set search_path = ''
 as $$
 declare
   v_total integer;
+  -- Sin claims de la API es una sesión directa a la base (el SQL Editor de
+  -- Supabase), que solo tiene quien administra el proyecto.
+  v_directo boolean := nullif(current_setting('request.jwt.claims', true), '') is null;
 begin
-  if not (public.es_superadmin() or public.tiene_rol('gerente')) then
+  if not (v_directo or public.es_superadmin() or public.tiene_rol('gerente')) then
     raise exception 'Solo el Gerente o el Superadministrador completan los nombres de archivo' using errcode = '42501';
   end if;
   with f as (
@@ -98,7 +102,7 @@ begin
   where h.sirep_id = f.sirep_id
     and f.nombre is not null
     and h.nombre_archivo is null
-    and (public.es_superadmin() or h.empresa_id = public.empresa_actual());
+    and (v_directo or public.es_superadmin() or h.empresa_id = public.empresa_actual());
   get diagnostics v_total = row_count;
   return v_total;
 end;
