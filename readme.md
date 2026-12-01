@@ -212,6 +212,10 @@ Para servicios **remotos**, cuando el técnico no está con el cliente para que 
 
 `supabase/seeds/03_datos_rubro.sql` agrega 10 empresas (RUC `20777…`), 15 equipos del catálogo de modelos (series `EJ-…`) y 20 casos: 8 atendidos con su reporte cerrado, 4 en atención, 4 programados y 4 por programar. El contenido técnico (fallas, procedimientos, conclusiones y recomendaciones) está adaptado de reportes reales digitalizados por SIREP. Empresas, contactos, teléfonos, direcciones y series son inventados. Los casos se crean con las funciones del flujo. Se suma a `02_clientes_equipos.sql` en lugar de reemplazarlo porque varias pruebas usan esos datos.
 
+### Nombre del PDF en el histórico
+
+Quien escanea nombra cada PDF con el cliente y un correlativo (`CREARTE_03.pdf` es el 3.er reporte escaneado de CREARTE). SIREP lo envía en `datos_originales.nombre_archivo`; al importar, RP-TECH lo guarda en `reportes_historicos.nombre_archivo` y calcula `cliente_archivo` (`CREARTE`) con `cliente_desde_archivo()`. La pantalla Histórico lo usa para sugerir el cliente. Los reportes importados antes se completan una sola vez con `completar_nombres_archivo('[{"sirep_id": "...", "nombre_archivo": "..."}]')` (Gerente o Superadministrador; solo llena los vacíos). El resto del histórico sigue cerrado.
+
 ### Multiempresa
 
 - Todas las tablas llevan `empresa_id`, salvo `roles`. Cada usuario solo accede a los datos de su empresa; el superadmin, a todas.
