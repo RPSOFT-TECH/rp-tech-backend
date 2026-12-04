@@ -279,8 +279,10 @@ export async function generarPdf(d: DatosPdf): Promise<Uint8Array> {
   H.campo("Equipo", equipo, M + 350, top, ancho - 350);
   top += fila;
   H.campo("Contacto", txt(c.contactos?.nombre), M, top, 230);
-  H.campo("Motivo", txt(c.incidencia), M + 240, top, ancho - 240);
-  if (txt(c.incidencia).length > 70) anexo.push({ titulo: "Motivo de la visita", texto: txt(c.incidencia) });
+  // Motivo de esta visita; sin motivo propio (visita 1), la incidencia del caso.
+  const motivo = txt(r.motivo) || txt(c.incidencia);
+  H.campo("Motivo", motivo, M + 240, top, ancho - 240);
+  if (motivo.length > 70) anexo.push({ titulo: "Motivo de la visita", texto: motivo });
   top += fila + 1;
   const legal = txt(P.texto_legal);
   if (legal) {
