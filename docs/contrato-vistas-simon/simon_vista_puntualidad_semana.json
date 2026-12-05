@@ -1,0 +1,47 @@
+{
+  "desde": "2026-11-23",
+  "hasta": "2026-11-28",
+  "dias": [
+    {
+      "fecha": "2026-11-23",
+      "feriado": false
+    }
+  ],
+  "personas": [
+    {
+      "persona_id": "uuid",
+      "nombre": "Luis Ramos",
+      "equipo_tecnico": true,
+      "celdas": [
+        {
+          "fecha": "2026-11-23",
+          "estado": "a_tiempo"
+        },
+        {
+          "fecha": "2026-11-24",
+          "estado": "tardanza",
+          "minutos": 12
+        },
+        {
+          "fecha": "2026-11-25",
+          "estado": "sin_registro"
+        },
+        {
+          "fecha": "2026-11-26",
+          "estado": "falta"
+        },
+        {
+          "fecha": "2026-11-27",
+          "estado": "no_aplica",
+          "motivo": "Permiso"
+        },
+        {
+          "fecha": "2026-11-28",
+          "estado": "a_tiempo"
+        }
+      ],
+      "a_tiempo": 2,
+      "ingresos": 3
+    }
+  ]
+}

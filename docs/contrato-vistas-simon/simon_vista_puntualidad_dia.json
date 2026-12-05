@@ -1,0 +1,84 @@
+{
+  "fecha": "2026-12-03",
+  "hora_entrada": "08:45",
+  "tolerancia_hasta": "08:50",
+  "limite_pasado": true,
+  "resumen": {
+    "a_tiempo": 9,
+    "tardanzas": 4,
+    "sin_registro": 1,
+    "faltas": 0,
+    "no_aplica": 1,
+    "pendientes": 0,
+    "personal": 15
+  },
+  "personas": [
+    {
+      "orden": 1,
+      "persona_id": "uuid",
+      "nombre": "Luis Ramos",
+      "equipo_tecnico": true,
+      "estado": "a_tiempo",
+      "hora": "08:34",
+      "minutos": null,
+      "en_cliente": false,
+      "motivo": null
+    },
+    {
+      "orden": 10,
+      "persona_id": "uuid",
+      "nombre": "Ana Torres",
+      "equipo_tecnico": false,
+      "estado": "tardanza",
+      "hora": "08:51",
+      "minutos": 6,
+      "en_cliente": false,
+      "motivo": null
+    },
+    {
+      "orden": 15,
+      "persona_id": "uuid",
+      "nombre": "Rosa Quispe",
+      "equipo_tecnico": false,
+      "estado": "no_aplica",
+      "hora": null,
+      "minutos": null,
+      "en_cliente": false,
+      "motivo": "Vacaciones"
+    }
+  ],
+  "semana": {
+    "desde": "2026-11-30",
+    "hasta": "2026-12-05",
+    "promedio": 88,
+    "dias": [
+      {
+        "fecha": "2026-11-30",
+        "a_tiempo": 9,
+        "ingresos": 12,
+        "porcentaje": 75
+      },
+      {
+        "fecha": "2026-12-04",
+        "a_tiempo": 0,
+        "ingresos": 0,
+        "porcentaje": null
+      }
+    ]
+  },
+  "equipos": [
+    {
+      "equipo": "tecnico",
+      "a_tiempo": 16,
+      "ingresos": 20,
+      "porcentaje": 80
+    },
+    {
+      "equipo": "resto",
+      "a_tiempo": 36,
+      "ingresos": 39,
+      "porcentaje": 92
+    }
+  ],
+  "meta": "Meta de mañana: 0 tardanzas"
+}
