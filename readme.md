@@ -542,6 +542,8 @@ Además:
 - El teléfono de WhatsApp está en `asistencia_personas_contacto`, aparte, porque el RLS limita filas y no columnas.
 - Una marcación del huellero o de SINOT no se edita: se corrige con una marcación manual o una novedad.
 
+**Regla de asistencia.** `asistencia_dia(desde, hasta)` devuelve una fila por persona activa y día laborable: `estado` (`a_tiempo`, `tardanza`, `sin_registro`, `falta`, `no_aplica`, `pendiente`), `hora_ingreso`, `minutos` de tardanza, `en_cliente`, `motivo` y `tramo` (`leve`, `grave`, `muy_grave`, `fuera_de_hora`, solo para SINOT). La llaman superadmin, gerente y coordinador; sin fechas, usa hoy en Lima, y el rango máximo es un año. Las vistas de la pantalla usan el cálculo interno `asistencia_calcular` y no exponen el tramo.
+
 **Empresa nueva.** La migración prepara las empresas existentes. Para una nueva: `select public.simon_preparar_empresa('<empresa_id>');`. Crea el horario, la configuración y la pantalla `TV-SALA-01` con sus cuatro vistas.
 
 **Cómo probar.**
