@@ -557,6 +557,8 @@ Los porcentajes son días a tiempo entre días con ingreso (sumas, nunca promedi
 
 **Importar el huellero.** `asistencia_importar_marcaciones(p_archivo, p_filas)` recibe las filas ya leídas del archivo (`codigo`, `nombre`, `fecha` AAAA-MM-DD, `hora` HH:MM[:SS]), hasta 10 000 por llamada. Guarda sin duplicar, crea como "por revisar" los códigos nuevos (con nombre sugerido: "RAMOS/LUIS" → "Luis Ramos") y devuelve insertadas, repetidas, personas nuevas y errores por fila. Una persona por revisar no aparece en las vistas hasta que se confirma (`estado = 'activa'`).
 
+**Órdenes a la pantalla.** `simon_orden(p_pantalla, p_accion, p_vista)` con `anterior`, `siguiente`, `ir_a` (con `p_vista`), `pausa` y `play`. Cambia `simon_pantalla_estado`, que la TV escucha por Realtime, y deja la orden en `simon_ordenes`. La pausa dura `simon_configuracion.minutos_pausa` (10); vencida, cuenta como levantada sin tareas programadas. La pantalla solo ordena a la suya; superadmin, gerente y coordinador, a las de su empresa.
+
 **Empresa nueva.** La migración prepara las empresas existentes. Para una nueva: `select public.simon_preparar_empresa('<empresa_id>');`. Crea el horario, la configuración y la pantalla `TV-SALA-01` con sus cuatro vistas.
 
 **Cómo probar.**
