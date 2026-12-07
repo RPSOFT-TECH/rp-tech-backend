@@ -1,4 +1,4 @@
-# Contrato de las vistas de SIMON (v1)
+# Contrato de las vistas de SIMON (v1.1)
 
 Copia de la sección **Contrato de las vistas (v1)** del documento *SIMON: Sprint 2, módulo de RP-TECH y cuatro vistas*, con el **ajuste del 4 de diciembre de 2026** (núcleo de asistencia compartido con SINOT). El mismo archivo está en `simon-front` (`docs/contrato-vistas-simon.md`).
 
@@ -378,3 +378,54 @@ Devuelve el estado:
 ```
 
 La rotación la lleva la TV con los segundos de cada vista; una orden fija la vista y reinicia el conteo.
+
+## Cambios de la v1.1 (8 de diciembre de 2026)
+
+Agrega lo que el front de SIMON ya usaba y guardaba en su propia base o en el navegador. Las funciones y los JSON de la v1 **no cambian**, salvo dos agregados que no rompen nada:
+
+- `motivo` de un día `sin_registro` o `pendiente` trae la nota de la coordinación (`asistencia_notas_dia`), si existe. Antes venía siempre vacío. En la vista semanal, la celda trae `motivo` también en esos dos estados.
+- `simon_vista_puntualidad_mes()` sin año ni mes usa el mes fijado en `simon_configuracion` (`mes_tv_anio`, `mes_tv_mes`). Si no hay ninguno, sigue la regla automática de la v1.
+
+**Vistas de la rotación.** Además de `programacion`, `puntualidad_dia`, `puntualidad_semana` y `puntualidad_mes`: `proximos_servicios` (usa `simon_vista_programacion`), `anuncios`, `meta` y `actividades`. Valen en `simon_pantalla_vistas`, `simon_orden(…, 'ir_a', vista)` y `vista_actual`.
+
+**Tablas nuevas.** Las lee la TV de la empresa y quien lee el módulo; las escriben superadmin, gerente y coordinador.
+
+| Tabla | Para qué |
+|---|---|
+| `simon_anuncios` | Anuncios de la TV: `etiqueta`, `titulo`, `descripcion`, `responsables`, `desde`, `hasta`, `activo`, `orden`. Con Realtime. |
+| `simon_cinta` | Mensajes manuales de la cinta: `tipo` (`urgente`, `alerta`, `anuncio`, `por_mejorar`, `logro`), `texto`, `desde`, `hasta`, `activo`, `orden`. Con Realtime. |
+| `simon_metas` | Avance de la meta del mes: `anio`, `mes`, `porcentaje` (0 a 100), una fila por mes. |
+| `simon_actividades` | Actividades internas: `persona_id`, `titulo`, `estado` (`asignada`, `en_curso`, `pausada_por_servicio`, `bloqueada`, `lista_para_revision`, `validada`), `siguiente_paso`. |
+| `simon_actividades_bitacora` | Historial de cada actividad. Solo se agregan entradas. |
+| `asistencia_notas_dia` | Nota de un día sin marcación (`persona_id`, `fecha`, `motivo`). No la lee la TV directo: le llega por las vistas. |
+
+**Columnas nuevas.**
+
+- `simon_pantalla_estado`: `tema` (`claro` u `oscuro`), `musica_lista`, `musica_sonando`, `musica_saltar_en`. Llegan a la TV por Realtime.
+- `simon_configuracion`: `mes_tv_anio` y `mes_tv_mes` (juntos o vacíos), `disponible_titulo` y `disponible_requisito` (la actividad "disponible para tomar").
+
+**Lectura de la TV.** La pantalla ahora también lee sus filas de `simon_pantalla_vistas` y la `simon_configuracion` de su empresa.
+
+### `simon_ajustar_pantalla(p_pantalla text, p_ajustes jsonb)`
+
+Cambia tema y música. Claves opcionales de `p_ajustes`:
+
+- `tema`: `claro` u `oscuro`;
+- `musica_lista`: texto, o `null` para quitarla;
+- `musica_sonando`: `true` o `false`;
+- `saltar`: `true` pide la siguiente canción (marca `musica_saltar_en`).
+
+Lo que no se manda no cambia. Devuelve:
+
+```json
+{
+  "tema": "oscuro",
+  "musica_lista": "lista-1",
+  "musica_sonando": true,
+  "musica_saltar_en": "2026-12-08T14:05:00Z"
+}
+```
+
+La llaman superadmin, gerente y coordinador; la pantalla no. Errores: `42501` sin permiso, `P0002` pantalla inexistente, `22023` ajuste desconocido o con valor inválido.
+
+La guía para el front está en `docs/simon/guia-front-v11.md`.
