@@ -1,7 +1,8 @@
 -- =========================================================
 -- Revierte el módulo SIMON (SIMON-S2-T02 a T07 y v1.1) en producción.
 -- Migraciones 20261205100000 a 20261205150000, aplicadas el 7 de
--- diciembre de 2026, y 20261208100000 (v1.1), si está aplicada.
+-- diciembre de 2026, 20261208100000 (v1.1) y 20261208110000 (vincular TV),
+-- si están aplicadas.
 --
 -- Qué hace, en una sola transacción:
 --   1. Copia las tablas del módulo al esquema respaldo_simon (por si ya
@@ -10,7 +11,7 @@
 --   3. Borra las funciones y las tablas del módulo (sus triggers,
 --      políticas e índices se van con ellas).
 --   4. Quita el rol "pantalla" y sus asignaciones.
---   5. Borra el registro de las 7 migraciones.
+--   5. Borra el registro de las 8 migraciones.
 --
 -- No toca ninguna tabla ni función de RP-TECH. simon_servicios (la
 -- función congelada del 2 de diciembre) se conserva.
@@ -77,6 +78,8 @@ drop table if exists public.asistencia_personas_contacto;
 drop table if exists public.asistencia_personas;
 drop table if exists public.asistencia_configuracion;
 
+drop function if exists public.simon_vincular_pantalla(text, uuid);
+drop function if exists public.simon_crear_pantalla(uuid, text);
 drop function if exists public.simon_ajustar_pantalla(text, jsonb);
 drop function if exists public.simon_orden(text, text, text);
 drop function if exists public.asistencia_importar_marcaciones(text, jsonb);
@@ -114,6 +117,6 @@ delete from public.roles where codigo = 'pantalla';
 delete from supabase_migrations.schema_migrations
 where version in ('20261205100000', '20261205110000', '20261205120000',
                   '20261205130000', '20261205140000', '20261205150000',
-                  '20261208100000');
+                  '20261208100000', '20261208110000');
 
 commit;
