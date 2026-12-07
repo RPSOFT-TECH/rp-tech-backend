@@ -544,6 +544,12 @@ Además:
 
 **Regla de asistencia.** `asistencia_dia(desde, hasta)` devuelve una fila por persona activa y día laborable: `estado` (`a_tiempo`, `tardanza`, `sin_registro`, `falta`, `no_aplica`, `pendiente`), `hora_ingreso`, `minutos` de tardanza, `en_cliente`, `motivo` y `tramo` (`leve`, `grave`, `muy_grave`, `fuera_de_hora`, solo para SINOT). La llaman superadmin, gerente y coordinador; sin fechas, usa hoy en Lima, y el rango máximo es un año. Las vistas de la pantalla usan el cálculo interno `asistencia_calcular` y no exponen el tramo.
 
+**Vistas de la pantalla.** Cada vista es una función que devuelve el JSON del contrato. Las llama la pantalla dueña del código (`TV-SALA-01`) y, para la vista previa, superadmin, gerente y coordinador.
+
+| Función | Vista |
+|---|---|
+| `simon_vista_programacion(p_pantalla, p_fecha)` | Servicios de hoy: visitas del día, casos sin técnico y en espera, de RP-TECH y manuales según `simon_configuracion.fuente_servicios`. Cerrados y anulados nunca aparecen. |
+
 **Empresa nueva.** La migración prepara las empresas existentes. Para una nueva: `select public.simon_preparar_empresa('<empresa_id>');`. Crea el horario, la configuración y la pantalla `TV-SALA-01` con sus cuatro vistas.
 
 **Cómo probar.**
