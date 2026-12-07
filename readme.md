@@ -555,6 +555,8 @@ Además:
 
 Los porcentajes son días a tiempo entre días con ingreso (sumas, nunca promedio de porcentajes) y se redondean al entero. Las semanas van de lunes a sábado y pertenecen al mes de su jueves.
 
+**Importar el huellero.** `asistencia_importar_marcaciones(p_archivo, p_filas)` recibe las filas ya leídas del archivo (`codigo`, `nombre`, `fecha` AAAA-MM-DD, `hora` HH:MM[:SS]), hasta 10 000 por llamada. Guarda sin duplicar, crea como "por revisar" los códigos nuevos (con nombre sugerido: "RAMOS/LUIS" → "Luis Ramos") y devuelve insertadas, repetidas, personas nuevas y errores por fila. Una persona por revisar no aparece en las vistas hasta que se confirma (`estado = 'activa'`).
+
 **Empresa nueva.** La migración prepara las empresas existentes. Para una nueva: `select public.simon_preparar_empresa('<empresa_id>');`. Crea el horario, la configuración y la pantalla `TV-SALA-01` con sus cuatro vistas.
 
 **Cómo probar.**
