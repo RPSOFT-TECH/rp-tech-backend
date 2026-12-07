@@ -395,6 +395,7 @@ Se crean solos con `npx supabase db reset`. Todos usan la contraseña indicada e
 | consulta@rptech.test | RP Tech Demo | consulta |
 | ventas@rptech.test | RP Tech Demo | ventas (inactivo) |
 | coordinador@otra.test | Otra Empresa Demo | coordinador |
+| tv-sala@simon.local | RP Tech Demo | pantalla (TV de SIMON, `supabase/seeds/04_simon.sql`) |
 
 > Solo para desarrollo y el proyecto temporal. Nunca se usan en las cuentas oficiales.
 
@@ -513,6 +514,49 @@ Equipos:        0 creados, 2 actualizados
 ```
 
 Si hubo filas inválidas, en lugar de `[OK]` aparece `[WARN]` con cuántas fueron.
+
+---
+
+## Módulo SIMON
+
+SIMON, la pantalla de Soporte Técnico, es un módulo de esta base. Las decisiones están en `docs/decisiones/` y el contrato de las vistas en `docs/contrato-vistas-simon.md`.
+
+**Tablas.** Las migraciones del módulo solo agregan; la única excepción es el rol `pantalla` en `roles`.
+
+| Grupo | Tablas | Para qué |
+|---|---|---|
+| Núcleo de asistencia (compartido con SINOT) | `asistencia_configuracion`, `asistencia_personas`, `asistencia_personas_contacto`, `asistencia_marcaciones`, `asistencia_importaciones`, `asistencia_novedades` | Horario, personal, marcaciones del huellero o manuales, lotes importados y novedades (falta, permiso, vacaciones, licencia, feriado, ingreso en cliente). Solo datos de origen, nunca resultados calculados. |
+| Pantalla | `simon_configuracion`, `simon_servicios_manuales`, `simon_pantallas`, `simon_pantalla_vistas`, `simon_pantalla_estado`, `simon_ordenes` | Configuración, servicios cargados a mano, la TV con sus vistas, su estado (con Realtime) y las órdenes del control remoto. |
+
+**Permisos.**
+
+| Rol | Lee | Escribe |
+|---|---|---|
+| superadmin, gerente | Todo el módulo de su empresa | Configuración, pantallas y lo que escribe el coordinador |
+| coordinador | Todo el módulo de su empresa | Personas, marcaciones manuales, importaciones, novedades y servicios manuales |
+| pantalla | Solo el estado de su pantalla; las vistas, con sus funciones | Nada directo (las órdenes, con `simon_orden`) |
+| técnico, consulta, ventas | Nada | Nada |
+
+Además:
+
+- El teléfono de WhatsApp está en `asistencia_personas_contacto`, aparte, porque el RLS limita filas y no columnas.
+- Una marcación del huellero o de SINOT no se edita: se corrige con una marcación manual o una novedad.
+
+**Empresa nueva.** La migración prepara las empresas existentes. Para una nueva: `select public.simon_preparar_empresa('<empresa_id>');`. Crea el horario, la configuración y la pantalla `TV-SALA-01` con sus cuatro vistas.
+
+**Cómo probar.**
+
+```bash
+npx supabase db reset
+```
+
+```bash
+npx supabase test db
+```
+
+- `db reset` carga los datos ficticios de `seeds/04_simon.sql`.
+- Las pruebas del módulo son `simon_*.test.sql`.
+- `python3 scripts/simon/verificar_contrato.py` comprueba los ejemplos del contrato.
 
 ---
 
