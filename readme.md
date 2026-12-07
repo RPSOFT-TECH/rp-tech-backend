@@ -563,6 +563,8 @@ Los porcentajes son días a tiempo entre días con ingreso (sumas, nunca promedi
 
 **Tema y música (v1.1).** `simon_ajustar_pantalla(p_pantalla, p_ajustes)` cambia `tema`, `musica_lista`, `musica_sonando` o pide `saltar`. Lo recibe la TV por Realtime en `simon_pantalla_estado`. La guía para el front de SIMON está en `docs/simon/guia-front-v11.md`.
 
+**TV y su usuario.** `simon_vincular_pantalla(p_codigo, p_usuario)` deja al usuario con rol `pantalla` como el de esa TV. Si la TV no existe (TV-SALA-02…), la crea con sus vistas. Un usuario va en una sola TV: vincularlo a otra lo mueve. Lo usa el Gerente desde *Usuarios y roles*.
+
 **Empresa nueva.** La migración prepara las empresas existentes. Para una nueva: `select public.simon_preparar_empresa('<empresa_id>');`. Crea el horario, la configuración y la pantalla `TV-SALA-01` con sus cuatro vistas.
 
 **Cómo probar.**

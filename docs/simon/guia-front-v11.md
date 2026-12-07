@@ -44,7 +44,7 @@ En RP-TECH nada es anónimo. Sin sesión, cada llamada responde `42501`.
 
 | Quién | Usuario | Qué puede |
 |---|---|---|
-| TV (`/pantalla/TV-SALA-01`) | Uno por TV, con rol `pantalla`. El gerente lo crea en RP-TECH (*Usuarios y roles*) y lo vincula a la pantalla desde el admin de SIMON (ver "Usuario de la TV" en la sección 4). La contraseña se escribe una vez en la TV. | Leer sus vistas, su estado y lo que muestra (anuncios, cinta, meta, actividades). Dar órdenes a **su** pantalla. Nada más. |
+| TV (`/pantalla/TV-SALA-01`) | Uno por TV, con rol `pantalla`. El gerente lo crea y le asigna su TV en RP-TECH (*Usuarios y roles*). La contraseña se escribe una vez en la TV. | Leer sus vistas, su estado y lo que muestra (anuncios, cinta, meta, actividades). Dar órdenes a **su** pantalla. Nada más. |
 | Admin (`/admin`) | El usuario de RP-TECH de cada persona: gerente o coordinador. | Coordinador: personal, marcaciones, novedades, servicios manuales, notas, importación, anuncios, cinta, meta, actividades, órdenes y tema y música. Gerente: además, horario, configuración, pantallas y vistas. |
 
 - Entrar con `supabase.auth.signInWithPassword({ email, password })`.
@@ -164,36 +164,30 @@ Las tablas de simon-admin se reemplazan así. Los `id` son `uuid` que pone la ba
 
 La TV solo ve sus datos si cumple **dos condiciones**:
 - su usuario tiene el rol `pantalla`;
-- está vinculado a la pantalla en `simon_pantallas.usuario_id`.
+- está vinculado a la pantalla.
 
 Si falta cualquiera de las dos, todo le responde `42501`.
 
-1. **Crear el usuario.** El gerente lo hace en RP-TECH, *Usuarios y roles*, con el rol `pantalla`. No se crea desde SIMON.
-2. **Vincularlo.** En la configuración de la pantalla del admin de SIMON, agreguen un campo **"Usuario de la TV"**.
-   - Para la lista del selector, traigan los usuarios con rol `pantalla` vigente:
-     ```ts
-     const { data } = await supabase
-       .from('usuario_roles')
-       .select('perfil_id, hasta, perfiles(nombre_completo), roles!inner(codigo)')
-       .eq('roles.codigo', 'pantalla');
-     // Quedarse con los que no tienen "hasta" o lo tienen en el futuro.
-     ```
-   - Para guardar la elección:
-     ```ts
-     const { data, error } = await supabase
-       .from('simon_pantallas')
-       .update({ usuario_id: perfilId })   // null para desvincular
-       .eq('codigo', 'TV-SALA-01')
-       .select();
-     ```
-3. **Solo el gerente** (o superadmin) puede vincular. Muestren el campo solo al gerente.
+**En RP-TECH ya se hace todo desde una pantalla.** En *Administración → Usuarios y roles*, el gerente:
+- crea el usuario con el rol **Pantalla (TV de SIMON)** y escribe su **TV** (por ejemplo `TV-SALA-02`). Si la TV no existe, se crea con sus vistas;
+- desde el detalle del usuario, puede cambiarlo de TV o desvincularlo.
 
-Para un coordinador, el `update` **no da error**: simplemente no cambia nada y `data` llega vacío. Revisen siempre que `data` traiga la fila.
+**Si el admin de SIMON quiere hacerlo también**, que use la misma función. No hagan `update` directo a `simon_pantallas`.
 
-Otras reglas:
-- Un usuario de TV solo puede estar en **una** pantalla. Repetirlo da `23505`.
-- El usuario tiene que ser de la misma empresa. Si no, da `23514`.
+```ts
+const { data, error } = await supabase.rpc('simon_vincular_pantalla', {
+  p_codigo: 'TV-SALA-02',
+  p_usuario: perfilId,   // null para desvincular
+});
+// data = { codigo, usuario_id, creada, antes_en }
+```
+
+- Solo el **gerente** (o superadmin). Para cualquier otro da `42501`.
+- Un usuario va en **una** sola TV: vincularlo a otra lo mueve (`antes_en` dice de cuál salió).
 - Desvincular (`null`) corta el acceso de esa TV al instante, por ejemplo si se pierde o se cambia la TV.
+- Otros errores: `22023` (código inválido o usuario sin el rol Pantalla) y `23514` (usuario de otra empresa).
+
+Para listar las TV y su usuario: `from('simon_pantallas').select('codigo, nombre, usuario_id, perfiles(nombre_completo)')`.
 
 ### Servicios manuales
 
@@ -266,7 +260,6 @@ Los mensajes de RP-TECH ya vienen en español y se pueden mostrar tal cual.
 
 ## 7. Cómo saber que terminó
 
-- [ ] El gerente vincula el usuario de la TV desde el admin, y la TV deja de ver todo si se desvincula.
 - [ ] La TV entra con su usuario y muestra las vistas con datos de RP-TECH (sin datos de ejemplo).
 - [ ] Pausa, siguiente y anterior desde el admin se ven en la TV en menos de 2 segundos (Realtime).
 - [ ] Tema y música desde el admin cambian en la TV.

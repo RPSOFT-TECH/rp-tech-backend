@@ -429,3 +429,27 @@ Lo que no se manda no cambia. Devuelve:
 La llaman superadmin, gerente y coordinador; la pantalla no. Errores: `42501` sin permiso, `P0002` pantalla inexistente, `22023` ajuste desconocido o con valor inválido.
 
 La guía para el front está en `docs/simon/guia-front-v11.md`.
+
+### `simon_vincular_pantalla(p_codigo text, p_usuario uuid)`
+
+Deja a `p_usuario` (rol `pantalla`) como el usuario de la TV `p_codigo`:
+
+- Si la TV no existe, la crea con las cuatro vistas de siempre y su estado.
+- Si el usuario estaba en otra TV, lo mueve: un usuario, una TV.
+- Con `p_usuario` en `null`, la TV queda sin usuario.
+
+Devuelve:
+
+```json
+{ "codigo": "TV-SALA-02", "usuario_id": "…", "creada": true, "antes_en": null }
+```
+
+Solo la llaman el Gerente y el superadmin. Errores:
+
+- `42501`: sin permiso.
+- `22023`: código inválido o usuario sin el rol Pantalla.
+- `23514`: usuario de otra empresa.
+- `P0002`: desvincular una TV que no existe.
+
+RP-TECH la usa en *Usuarios y roles*. El admin de SIMON puede usarla igual.
+
