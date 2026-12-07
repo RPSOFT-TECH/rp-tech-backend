@@ -527,6 +527,8 @@ SIMON, la pantalla de Soporte Técnico, es un módulo de esta base. Las decision
 |---|---|---|
 | Núcleo de asistencia (compartido con SINOT) | `asistencia_configuracion`, `asistencia_personas`, `asistencia_personas_contacto`, `asistencia_marcaciones`, `asistencia_importaciones`, `asistencia_novedades` | Horario, personal, marcaciones del huellero o manuales, lotes importados y novedades (falta, permiso, vacaciones, licencia, feriado, ingreso en cliente). Solo datos de origen, nunca resultados calculados. |
 | Pantalla | `simon_configuracion`, `simon_servicios_manuales`, `simon_pantallas`, `simon_pantalla_vistas`, `simon_pantalla_estado`, `simon_ordenes` | Configuración, servicios cargados a mano, la TV con sus vistas, su estado (con Realtime) y las órdenes del control remoto. |
+| Contenido de la TV (v1.1) | `simon_anuncios`, `simon_cinta`, `simon_metas`, `simon_actividades`, `simon_actividades_bitacora` | Anuncios, cinta de texto, meta del mes y actividades internas con su bitácora (solo se agrega). |
+| Notas de asistencia (v1.1) | `asistencia_notas_dia` | Motivo de un día sin marcación; las vistas lo muestran. |
 
 **Permisos.**
 
@@ -558,6 +560,8 @@ Los porcentajes son días a tiempo entre días con ingreso (sumas, nunca promedi
 **Importar el huellero.** `asistencia_importar_marcaciones(p_archivo, p_filas)` recibe las filas ya leídas del archivo (`codigo`, `nombre`, `fecha` AAAA-MM-DD, `hora` HH:MM[:SS]), hasta 10 000 por llamada. Guarda sin duplicar, crea como "por revisar" los códigos nuevos (con nombre sugerido: "RAMOS/LUIS" → "Luis Ramos") y devuelve insertadas, repetidas, personas nuevas y errores por fila. Una persona por revisar no aparece en las vistas hasta que se confirma (`estado = 'activa'`).
 
 **Órdenes a la pantalla.** `simon_orden(p_pantalla, p_accion, p_vista)` con `anterior`, `siguiente`, `ir_a` (con `p_vista`), `pausa` y `play`. Cambia `simon_pantalla_estado`, que la TV escucha por Realtime, y deja la orden en `simon_ordenes`. La pausa dura `simon_configuracion.minutos_pausa` (10); vencida, cuenta como levantada sin tareas programadas. La pantalla solo ordena a la suya; superadmin, gerente y coordinador, a las de su empresa.
+
+**Tema y música (v1.1).** `simon_ajustar_pantalla(p_pantalla, p_ajustes)` cambia `tema`, `musica_lista`, `musica_sonando` o pide `saltar`. Lo recibe la TV por Realtime en `simon_pantalla_estado`. La guía para el front de SIMON está en `docs/simon/guia-front-v11.md`.
 
 **Empresa nueva.** La migración prepara las empresas existentes. Para una nueva: `select public.simon_preparar_empresa('<empresa_id>');`. Crea el horario, la configuración y la pantalla `TV-SALA-01` con sus cuatro vistas.
 
