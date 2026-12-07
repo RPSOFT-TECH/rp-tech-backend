@@ -549,6 +549,11 @@ Además:
 | Función | Vista |
 |---|---|
 | `simon_vista_programacion(p_pantalla, p_fecha)` | Servicios de hoy: visitas del día, casos sin técnico y en espera, de RP-TECH y manuales según `simon_configuracion.fuente_servicios`. Cerrados y anulados nunca aparecen. |
+| `simon_vista_puntualidad_dia(p_pantalla, p_fecha)` | Puntualidad de hoy: lista del personal, resumen, semana en curso por día y equipo técnico frente al resto. |
+| `simon_vista_puntualidad_semana(p_pantalla, p_lunes)` | Puntualidad de la semana (sin fecha, la última completa): una celda por día y a tiempo sobre días con ingreso. |
+| `simon_vista_puntualidad_mes(p_anio, p_mes)` | Puntualidad mensual: porcentaje por semana y evolución entre la primera y la última semana con datos. |
+
+Los porcentajes son días a tiempo entre días con ingreso (sumas, nunca promedio de porcentajes) y se redondean al entero. Las semanas van de lunes a sábado y pertenecen al mes de su jueves.
 
 **Empresa nueva.** La migración prepara las empresas existentes. Para una nueva: `select public.simon_preparar_empresa('<empresa_id>');`. Crea el horario, la configuración y la pantalla `TV-SALA-01` con sus cuatro vistas.
 
