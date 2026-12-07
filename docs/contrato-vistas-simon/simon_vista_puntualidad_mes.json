@@ -1,0 +1,45 @@
+{
+  "anio": 2026,
+  "mes": 11,
+  "periodo": "cerrado",
+  "al": null,
+  "semanas": [
+    {
+      "desde": "2026-11-02",
+      "hasta": "2026-11-07",
+      "completa": true
+    },
+    {
+      "desde": "2026-11-09",
+      "hasta": "2026-11-14",
+      "completa": true
+    },
+    {
+      "desde": "2026-11-16",
+      "hasta": "2026-11-21",
+      "completa": true
+    },
+    {
+      "desde": "2026-11-23",
+      "hasta": "2026-11-28",
+      "completa": true
+    }
+  ],
+  "personas": [
+    {
+      "persona_id": "uuid",
+      "nombre": "Luis Ramos",
+      "equipo_tecnico": true,
+      "porcentajes": [
+        50,
+        67,
+        null,
+        100
+      ],
+      "evolucion": {
+        "tipo": "mejoro",
+        "pp": 50
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "importacion_id": "...",
+  "filas": 0,
+  "insertadas": 0,
+  "repetidas": 0,
+  "personas_nuevas": 0,
+  "errores": [
+    {
+      "fila": 0,
+      "motivo": "..."
+    }
+  ]
+}

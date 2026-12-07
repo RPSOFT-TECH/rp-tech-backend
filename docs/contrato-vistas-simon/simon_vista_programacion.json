@@ -1,0 +1,45 @@
+{
+  "fecha": "2026-12-03",
+  "fuente": "ambas",
+  "indicadores": {
+    "servicios_hoy": 17,
+    "urgentes": 0,
+    "atendiendo": 0,
+    "sin_tecnico": 2,
+    "por_llamar": 3
+  },
+  "servicios": [
+    {
+      "n": 1,
+      "origen": "rptech",
+      "numero_orden": "OS-2026-00152",
+      "cliente": "Textiles Andinos S.A.C.",
+      "atencion": "visita",
+      "servicio": "Mantenimiento",
+      "maquina": "DTF",
+      "tecnico": "Luis",
+      "acompanante": null,
+      "fecha": "2026-12-03",
+      "hora": "08:00",
+      "prioridad": "normal",
+      "estado": "programado",
+      "motivo_espera": null
+    },
+    {
+      "n": 5,
+      "origen": "manual",
+      "numero_orden": null,
+      "cliente": "Estampados Lucero",
+      "atencion": "local",
+      "servicio": "Perfilación",
+      "maquina": "DTF",
+      "tecnico": null,
+      "acompanante": null,
+      "fecha": "2026-12-02",
+      "hora": null,
+      "prioridad": "normal",
+      "estado": "sin_tecnico",
+      "motivo_espera": null
+    }
+  ]
+}
