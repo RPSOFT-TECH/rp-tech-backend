@@ -1,7 +1,8 @@
-﻿-- SINOT-S1-T08: pruebas pgTAP de public.sinot_procesar(p_empresa_id, p_fecha)
+-- SINOT-S1-T08: pruebas pgTAP de public.sinot_procesar(p_empresa_id, p_fecha)
 -- Ejecutar con: npx supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
+set local search_path = public, extensions;
 select plan(18);
 
 create temp table t_ctx on commit drop as

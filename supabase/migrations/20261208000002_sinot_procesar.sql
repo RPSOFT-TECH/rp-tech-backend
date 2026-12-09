@@ -1,4 +1,4 @@
-﻿-- Migración SINOT Sprint 1 (T08): función public.sinot_procesar(p_empresa_id, p_fecha)
+-- Migración SINOT Sprint 1 (T08): función public.sinot_procesar(p_empresa_id, p_fecha)
 -- Reglas:
 --   - SECURITY DEFINER + SET search_path = ''
 --   - Solo lectura sobre tablas de asistencia_*; escritura aislada en sinot_*

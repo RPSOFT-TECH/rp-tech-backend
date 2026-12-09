@@ -1,4 +1,4 @@
-﻿-- Migración SINOT Sprint 1 (T06): tablas sinot_* y RLS
+-- Migración SINOT Sprint 1 (T06): tablas sinot_* y RLS
 -- Regla: no modifica tablas existentes ni del núcleo asistencia_*
 
 create extension if not exists pgcrypto;
