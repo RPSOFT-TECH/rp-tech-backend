@@ -461,6 +461,11 @@ verify_jwt = false
 enabled = true
 verify_jwt = false
 
+# Generación y validación de Memorándums SINOT en PDF (SINOT-S1-T10).
+[functions.sinot-memorandum-pdf]
+enabled = true
+verify_jwt = true
+
 # ---------------------------------------------------------------------------
 # Ajustes por proyecto en la nube. "npx supabase config push --remote=<ref>"
 # toma lo de arriba y, encima, lo del bloque cuyo project_id coincide.
