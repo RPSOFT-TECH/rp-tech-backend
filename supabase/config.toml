@@ -455,6 +455,12 @@ verify_jwt = false
 enabled = true
 verify_jwt = false
 
+# Ingesta de marcaciones SINOT desde el agente local (docs/contrato-sinot.md).
+# verify_jwt = false porque el agente se autentica con SINOT_INGESTA_TOKEN.
+[functions.sinot-marcaciones]
+enabled = true
+verify_jwt = false
+
 # ---------------------------------------------------------------------------
 # Ajustes por proyecto en la nube. "npx supabase config push --remote=<ref>"
 # toma lo de arriba y, encima, lo del bloque cuyo project_id coincide.
