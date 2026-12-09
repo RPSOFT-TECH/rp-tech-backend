@@ -583,6 +583,43 @@ npx supabase test db
 
 ---
 
+## Módulo SINOT
+
+SINOT agrega el flujo de asistencia de Soporte Técnico: avisos, memorándum por tardanzas, impresión en recepción y entrega con firma. El contrato vigente está en `docs/contrato-sinot.md`; las decisiones están en `docs/decisiones/`.
+
+**Tablas.** Las migraciones del módulo solo agregan objetos con prefijo `sinot_` (tablas, funciones, bucket `sinot-documentos`).
+
+| Grupo | Tablas | Para qué |
+|---|---|---|
+| Configuración y reglas | `sinot_configuracion`, `sinot_reglas` | Periodo de conteo, acción por `vez`, formato de número. |
+| Cálculo y mensajes | `sinot_tardanzas`, `sinot_mensajes`, `sinot_plantillas`, `sinot_memorandum_detalle` | Tardanza, mensaje de WhatsApp, plantillas, memorándum → tardanza → mensaje. |
+| Memorándum y eventos | `sinot_memorandums`, `sinot_eventos` | Memorándum en PDF, estados y registro de cambios. |
+
+**Funciones.**
+
+| Función | Qué hace |
+|---|---|
+| `sinot_procesar(p_empresa_id, p_fecha)` | Calcula el día en `asistencia_dia`, asigna `vez` y acción, crea memorándums y mensajes. |
+| `sinot_memorandum_datos(p_memorandum_id)` | Datos completos para la plantilla del PDF (tardanzas, avisos enviados, memorándum acumulado). |
+| `sinot_memorandum_por_imprimir(p_memorandum_id, p_pdf_ruta, p_pdf_sha256)` | Valida el PDF y pasa el memorándum a `por_imprimir` (art. 29.6: nada se imprime sin validación). |
+| `sinot_memorandum_anular`, `sinot_memorandum_entregar`, `sinot_memorandum_resultado` | Transiciones del memorándum: anular, entregar y resultado (firme / sin efecto). |
+| `sinot_impresion_listar(p_empresa_id)` / `sinot_impresion_confirmar(...)` | Lista de documentos por imprimir y confirmación (`impreso` / `error`). |
+| `sinot_ingestar_marcaciones(...)` | Guarda lotes, deduplica por `id_biotime` y crea personas nuevas como `por_revisar`. |
+
+**Edge Functions.**
+
+| Función | Config | Para qué |
+|---|---|---|
+| `sinot-marcaciones` | `verify_jwt = false`; clave `SINOT_INGESTA_CLAVE`, empresa `SINOT_EMPRESA_ID` | Contrato 1: recibe marcaciones de BioTime, deduplica y procesa. |
+| `sinot-memorandum-pdf` | `verify_jwt = true` | El Gerente valida el memorándum, sube el PDF a `sinot-documentos`, calcula SHA-256 y pasa a `por_imprimir`. |
+| `sinot-impresion` | `verify_jwt = false`; clave `SINOT_IMPRESION_CLAVE`, empresa `SINOT_IMPRESION_EMPRESA_ID` | Contrato 2: lista y confirma la impresión con URL firmada de 10 minutos. |
+
+**Flujo.** BioTime → agente → `sinot-marcaciones` → `sinot_procesar` → bandeja → validación (`sinot-memorandum-pdf`) → agente descarga y confirma (`sinot-impresion`) → entrega y resultado.
+
+**Pruebas.** `supabase/tests/database/sinot_*.test.sql` (pgTAP).
+
+---
+
 ## Definición de terminado
 
 Una tarea está terminada cuando:
