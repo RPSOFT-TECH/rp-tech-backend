@@ -1,4 +1,4 @@
-# Contrato de las vistas de SIMON (v1.1)
+# Contrato de las vistas de SIMON (v1.2)
 
 Copia de la sección **Contrato de las vistas (v1)** del documento *SIMON: Sprint 2, módulo de RP-TECH y cuatro vistas*, con el **ajuste del 4 de diciembre de 2026** (núcleo de asistencia compartido con SINOT). El mismo archivo está en `simon-front` (`docs/contrato-vistas-simon.md`).
 
@@ -452,4 +452,20 @@ Solo la llaman el Gerente y el superadmin. Errores:
 - `P0002`: desvincular una TV que no existe.
 
 RP-TECH la usa en *Usuarios y roles*. El admin de SIMON puede usarla igual.
+
+## Cambios de la v1.2 (10 de diciembre de 2026)
+
+Solo en `simon_vista_programacion`. Lo demás no cambia.
+
+- **`prioridad`** ya es la real del caso de RP-TECH (`normal` o `urgente`). Antes los casos de RP-TECH venían siempre como `normal`. Los urgentes siguen yendo primero.
+- **`ubicacion`**, nuevo en cada servicio: el distrito si la dirección es de Lima, si no la ciudad ("La Victoria", "Ica"). En los servicios manuales es la de la dirección principal del cliente, o `null` si no hay cliente de RP-TECH.
+- **Estado `cotizar`**: un caso o servicio manual en espera con el motivo "Aprobación de cotización" (configurable en `simon_configuracion.motivo_cotizacion_id`). Va sin hora, como `en_espera`, y no cuenta en `servicios_hoy`.
+- **`indicadores.por_cotizar`**, nuevo: cuántos están en `cotizar`.
+
+```json
+{
+  "n": 1, "origen": "rptech", "numero_orden": "OS-2026-00011", "cliente": "Estampados Lucero",
+  "ubicacion": "La Victoria", "prioridad": "urgente", "estado": "atendiendo", "...": "..."
+}
+```
 

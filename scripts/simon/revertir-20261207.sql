@@ -101,6 +101,7 @@ drop function if exists public.simon_preparar_empresa(uuid);
 
 -- Funciones de los triggers y de acceso (ya sin tablas ni políticas que las usen).
 drop function if exists public.simon_bitacora_empresa();
+drop function if exists public.simon_configuracion_motivo_cotizacion();
 drop function if exists public.simon_es_mi_pantalla(uuid);
 drop function if exists public.asistencia_marcaciones_proteger();
 drop function if exists public.asistencia_empresa_de_persona();
