@@ -173,7 +173,9 @@ select is((select x - 'n' from s where x ->> 'numero_orden' = 'PRG-C2'),
   jsonb_build_object('origen', 'rptech', 'numero_orden', 'PRG-C2', 'cliente', 'C2 PROGRAMADO S.A.C.',
                      'atencion', 'local', 'servicio', 'Mantenimiento', 'maquina', 'DTF', 'tecnico', 'Rodri',
                      'acompanante', null, 'fecha', '2030-03-04', 'hora', '10:00', 'prioridad', 'normal',
-                     'estado', 'programado', 'motivo_espera', null),
+                     'estado', 'programado', 'motivo_espera', null,
+                     -- v1.2: estos casos se cargan con una dirección que no existe.
+                     'ubicacion', null),
   'Fila de RP-TECH con los campos del contrato (nombre corto del servicio y del técnico)');
 select is((select x ->> 'atencion' from s where x ->> 'numero_orden' = 'PRG-C4'), 'remoto', 'Atención remota');
 select is((select x ->> 'atencion' from s where x ->> 'numero_orden' = 'PRG-C3'), 'visita', 'Atención en el local del cliente');
