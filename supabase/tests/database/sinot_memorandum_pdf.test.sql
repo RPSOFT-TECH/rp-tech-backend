@@ -5,7 +5,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(12);
+select plan(19);
 
 -- Contexto 100% ficticio
 create temp table t_ctx on commit drop as
@@ -228,5 +228,147 @@ select is(
   'Re-validación idempotente no duplica evento en sinot_eventos'
 );
 
+-- ============================================================================
+-- 13..19: Verificación de helpers RLS con usuarios RP-TECH reales simulados
+--         (auth.users + perfiles + usuario_roles + roles, SIN claims role_app/empresa_id)
+-- ============================================================================
+create temp table t_usr (
+  rol text primary key,
+  uid uuid not null
+) on commit drop;
+
+do $$
+declare
+  v_emp uuid := (select empresa_id from t_ctx);
+  v_hoy date := (now() at time zone 'America/Lima')::date;
+  v_uid uuid;
+  v_rol text;
+begin
+  foreach v_rol in array array['gerente', 'coordinador', 'tecnico', 'consulta', 'ventas', 'pantalla'] loop
+    v_uid := gen_random_uuid();
+
+    insert into auth.users (
+      instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+      raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+      confirmation_token, email_change, email_change_token_new, recovery_token
+    ) values (
+      '00000000-0000-0000-0000-000000000000',
+      v_uid,
+      'authenticated',
+      'authenticated',
+      'sinot.test.' || v_rol || '@rptech.test',
+      'x',
+      now(),
+      jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'), 'empresa_id', v_emp),
+      jsonb_build_object('nombre_completo', 'Test ' || v_rol),
+      now(), now(), '', '', '', ''
+    );
+
+    insert into public.perfiles (id, empresa_id, nombre_completo, email, activo)
+    values (v_uid, v_emp, 'Test ' || v_rol, 'sinot.test.' || v_rol || '@rptech.test', true)
+    on conflict (id) do update set empresa_id = excluded.empresa_id, activo = true;
+
+    insert into public.usuario_roles (empresa_id, perfil_id, rol_id, desde, hasta)
+    values (
+      v_emp,
+      v_uid,
+      (select id from public.roles where codigo = v_rol),
+      v_hoy - 1,
+      null
+    );
+
+    insert into t_usr (rol, uid) values (v_rol, v_uid);
+  end loop;
+end;
+$$;
+
+grant select on t_ctx to authenticated;
+grant select on t_usr to authenticated;
+
+create or replace function pg_temp.como_rol(p_rol text) returns void
+language plpgsql as $$
+declare
+  v_uid uuid;
+begin
+  perform set_config('role', 'postgres', true);
+  if p_rol = 'anon' then
+    perform set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
+    perform set_config('request.jwt.claim.role', 'anon', true);
+    perform set_config('request.jwt.claim.role_app', '', true);
+    perform set_config('request.jwt.claim.empresa_id', '', true);
+    perform set_config('role', 'authenticated', true);
+    return;
+  end if;
+
+  select uid into v_uid from t_usr where rol = p_rol;
+  -- JWT solo con sub y role=authenticated (sin role_app ni empresa_id)
+  perform set_config('request.jwt.claims', json_build_object('sub', v_uid, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  perform set_config('request.jwt.claim.role_app', '', true);
+  perform set_config('request.jwt.claim.empresa_id', '', true);
+  perform set_config('role', 'authenticated', true);
+end;
+$$;
+
+-- 13. Gerente real: resuelve empresa_id, tiene acceso lectura y es gerencia
+select pg_temp.como_rol('gerente');
+select ok(
+  public.sinot_empresa_actual() = (select empresa_id from t_ctx)
+  and public.sinot_tiene_acceso_lectura() = true
+  and public.sinot_es_gerencia() = true,
+  'Usuario gerente real (perfiles+usuario_roles) resuelve empresa, lectura y gerencia'
+);
+
+-- 14. Coordinador real: resuelve empresa_id, tiene acceso lectura pero NO es gerencia
+select pg_temp.como_rol('coordinador');
+select ok(
+  public.sinot_empresa_actual() = (select empresa_id from t_ctx)
+  and public.sinot_tiene_acceso_lectura() = true
+  and public.sinot_es_gerencia() = false,
+  'Usuario coordinador real tiene acceso lectura pero no gerencia'
+);
+
+-- 15. Técnico real: bloqueado (0 acceso)
+select pg_temp.como_rol('tecnico');
+select ok(
+  public.sinot_tiene_acceso_lectura() = false
+  and public.sinot_es_gerencia() = false,
+  'Usuario tecnico real tiene 0 acceso en helpers SINOT'
+);
+
+-- 16. Consulta real: bloqueado (0 acceso)
+select pg_temp.como_rol('consulta');
+select ok(
+  public.sinot_tiene_acceso_lectura() = false
+  and public.sinot_es_gerencia() = false,
+  'Usuario consulta real tiene 0 acceso en helpers SINOT'
+);
+
+-- 17. Ventas real: bloqueado (0 acceso)
+select pg_temp.como_rol('ventas');
+select ok(
+  public.sinot_tiene_acceso_lectura() = false
+  and public.sinot_es_gerencia() = false,
+  'Usuario ventas real tiene 0 acceso en helpers SINOT'
+);
+
+-- 18. Pantalla real: bloqueado (0 acceso)
+select pg_temp.como_rol('pantalla');
+select ok(
+  public.sinot_tiene_acceso_lectura() = false
+  and public.sinot_es_gerencia() = false,
+  'Usuario pantalla real tiene 0 acceso en helpers SINOT'
+);
+
+-- 19. Anon: bloqueado (0 acceso)
+select pg_temp.como_rol('anon');
+select ok(
+  public.sinot_empresa_actual() is null
+  and public.sinot_tiene_acceso_lectura() = false
+  and public.sinot_es_gerencia() = false,
+  'Sesión anon tiene 0 acceso en helpers SINOT'
+);
+
+reset role;
 select * from finish();
 rollback;

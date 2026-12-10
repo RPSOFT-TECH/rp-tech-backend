@@ -75,19 +75,25 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const appMeta = (userData.user.app_metadata ?? {}) as Record<string, unknown>;
   let rol = String(appMeta.role_app ?? "").trim();
-  const empresaId = String(appMeta.empresa_id ?? "").trim();
+  let empresaId = String(appMeta.empresa_id ?? "").trim();
 
-  if (!ROLES_GERENCIA.has(rol) && anonKey) {
+  if ((!ROLES_GERENCIA.has(rol) || !UUID_REGEX.test(empresaId)) && anonKey) {
     const clienteUsuario = createClient(urlSb, anonKey, {
       global: { headers: { Authorization: authHeader } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const [{ data: esSuper }, { data: esGer }] = await Promise.all([
-      clienteUsuario.rpc("es_superadmin"),
-      clienteUsuario.rpc("tiene_rol", { p_codigo: "gerente" }),
+    const [{ data: esSuper }, { data: esGer }, { data: empActual }] = await Promise.all([
+      ROLES_GERENCIA.has(rol) ? Promise.resolve({ data: false }) : clienteUsuario.rpc("es_superadmin"),
+      ROLES_GERENCIA.has(rol) ? Promise.resolve({ data: false }) : clienteUsuario.rpc("tiene_rol", { p_codigo: "gerente" }),
+      UUID_REGEX.test(empresaId) ? Promise.resolve({ data: null }) : clienteUsuario.rpc("empresa_actual"),
     ]);
-    if (esSuper) rol = "superadmin";
-    else if (esGer) rol = "gerente";
+    if (!ROLES_GERENCIA.has(rol)) {
+      if (esSuper) rol = "superadmin";
+      else if (esGer) rol = "gerente";
+    }
+    if (!UUID_REGEX.test(empresaId) && typeof empActual === "string") {
+      empresaId = empActual.trim();
+    }
   }
 
   if (!ROLES_GERENCIA.has(rol)) {
