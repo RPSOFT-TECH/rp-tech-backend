@@ -124,10 +124,10 @@ select ok(
   exists (
     select 1 from public.sinot_tardanzas t join t_per p on p.id = t.persona_id
      where p.c = 'S04' and t.fecha = '2030-04-01'
-       and t.tramo = 'muy_grave' and t.vez is null
-       and t.accion = 'por_decidir' and t.estado = 'por_decidir'
+       and t.tramo = 'muy_grave' and t.vez = 1
+       and t.accion = 'aviso' and t.estado = 'vigente'
   ),
-  'S04 muy_grave queda en estado por_decidir sin acumular vez'
+  'S04 muy_grave cuenta como tardanza: vez 1 / aviso / vigente'
 );
 
 select ok(
@@ -153,9 +153,9 @@ select ok(
 
 select is(
   (select count(*)::int from public.sinot_mensajes m join t_per p on p.id = m.persona_id
-    where p.c in ('S01', 'S04', 'S05', 'S06')),
+    where p.c in ('S01', 'S05', 'S06')),
   0,
-  'No se generan mensajes para a_tiempo, muy_grave, fuera_de_hora ni autorizada'
+  'No se generan mensajes para a_tiempo, fuera_de_hora ni autorizada'
 );
 
 select public.sinot_procesar((select empresa_id from t_ctx), date '2030-04-02');
