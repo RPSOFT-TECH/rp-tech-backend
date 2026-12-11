@@ -40,9 +40,10 @@ Clave incorrecta: `401 {"ok":false,"error":"no_autorizado"}`.
 
 ### 2.3 Alcance de empresa
 
-Cabecera `x-empresa-id` con el UUID de la empresa. El valor debe coincidir con
-la variable de entorno `SINOT_EMPRESA_ID` de la función; distinta empresa →
-`403 {"ok":false,"error":"empresa_no_autorizada"}`.
+La empresa queda fijada en el servidor por el secreto `SINOT_EMPRESA_ID` (igual que
+en `simon-servicios` e `importar-historico`). El agente solo envía `x-sinot-clave`.
+Si opcionalmente se envía la cabecera `x-empresa-id` y no coincide con
+`SINOT_EMPRESA_ID` → `403 {"ok":false,"error":"empresa_no_autorizada"}`.
 
 ### 2.4 Cuerpo
 
@@ -86,8 +87,13 @@ Campos por marcación:
 
 - Cada ciclo envía las marcaciones de los últimos 3 días.
 - La carga inicial va desde el 1 de noviembre.
-- El lote tiene que venir con `lote_id` único; el reenvío del mismo lote no
-  inserta duplicados.
+- Cada envío queda registrado como lote en `asistencia_importaciones` (prefijo
+  `biotime:<agente>`) y las marcaciones válidas se guardan en
+  `asistencia_marcaciones` con `origen = 'huellero'` e `id_externo = id_biotime`.
+- Si llega un código nuevo del huellero, se crea en `asistencia_personas` con
+  estado `por_revisar` y nombre sugerido a partir de `nombre`, guardando también
+  sus marcaciones sin generar tardanzas hasta que Coordinación lo confirme.
+- El reenvío del mismo lote no inserta duplicados.
 
 ### 2.6 Respuesta
 
@@ -108,15 +114,16 @@ Campos por marcación:
 | --- | --- |
 | `recibidas` | Marcaciones que el agente envió en el lote. |
 | `insertadas` | Marcaciones nuevas grabadas. |
-| `repetidas` | Marcaciones ya existentes (misma `id_biotime` del mismo ciclo o anterior). |
-| `personas_nuevas` | Personas nuevas detectadas durante el lote. |
-| `errores` | Lista por ítem: `indice` (posición dentro de `marcaciones`) y `motivo`. |
+| `repetidas` | Marcaciones ya existentes (misma `id_biotime` o misma persona, fecha y hora). |
+| `personas_nuevas` | Personas nuevas detectadas durante el lote (`por_revisar`). |
+| `errores` | Lista por ítem: `indice` (posición base 0 dentro de `marcaciones`) y `motivo`. |
 
-Errores por ítem usuales: `fecha_hora inválida`, `hora inválida`, `fecha fuera de
-rango`, `persona_no_encontrada`, `id_biotime faltante`, `codigo_huellero_faltante`.
+Errores por ítem usuales: `fecha_hora inválida`, `fecha posterior a hoy en Lima`,
+`id_biotime faltante`, `id_biotime inválido`, `código del huellero faltante`,
+`código del huellero inválido`, `formato de marcación inválido`.
 
-Errores de payload (`422`): cuerpo sin JSON, `lote_id` no UUID, `marcaciones`
-vacío o mayor a 500.
+Errores de payload: cuerpo sin JSON (`400`), `agente` vacío o `marcaciones` vacío /
+mayor a 500 (`422`).
 
 ## 3. Contrato 2 — Documentos por imprimir
 
@@ -129,7 +136,7 @@ POST https://{proyecto}.supabase.co/functions/v1/sinot-impresion
 
 Ambas con la cabecera `x-sinot-clave`.
 
-Clave incorrecta: `401 {"ok":false,"error":"no_autorizada"}`.
+Clave incorrecta: `401 {"ok":false,"error":"no_autorizado"}`.
 
 ### 3.2 `GET` — Lista de documentos en estado `por_imprimir`
 
@@ -233,7 +240,7 @@ Estados de memorándum: `por_validar`, `por_imprimir`, `impreso`, `entregado`,
 | `sinot-marcaciones` | `SINOT_INGESTA_CLAVE` | Clave del agente (misma que `x-sinot-clave`). |
 | `sinot-marcaciones` | `SINOT_EMPRESA_ID` | Empresa restringida del agente. |
 | `sinot-impresion` | `SINOT_IMPRESION_CLAVE` | Clave del agente de recepción. |
-| `sinot-impresion` | `SINOT_IMPRESION_EMPRESA_ID` | Empresa que imprime ese agente. |
+| `sinot-impresion` | `SINOT_IMPRESION_EMPRESA_ID` | Empresa que imprime ese agente (si no se define, usa `SINOT_EMPRESA_ID`). |
 | `sinot-memorandum-pdf` | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Sesión del Gerente + almacenamiento + SHA-256. |
 
 > Ninguna clave se guarda en el repositorio. Los valores reales se configuran en el

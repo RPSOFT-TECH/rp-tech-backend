@@ -116,20 +116,6 @@ function tipoEtiqueta(tipo: string): string {
   return { aviso: "Aviso", advertencia: "Advertencia" }[txt(tipo)] ?? txt(tipo);
 }
 
-/** "DD/MM/YYYY HH:MM" en hora de Lima; vacío si no es una fecha válida. */
-function fechaHora(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const p = new Intl.DateTimeFormat("es-PE", {
-    timeZone: "America/Lima",
-    day: "2-digit", month: "2-digit", year: "numeric",
-    hour: "2-digit", minute: "2-digit", hour12: false,
-  }).formatToParts(d);
-  const v = (tipo: string) => p.find((x) => x.type === tipo)?.value ?? "";
-  return `${v("day")}/${v("month")}/${v("year")} ${v("hour")}:${v("minute")}`;
-}
-
 /** "DD/MM/YYYY" en hora de Lima; vacío si no es una fecha válida. */
 function fechaDia(iso: string | null): string {
   if (!iso) return "";

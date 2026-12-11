@@ -48,7 +48,7 @@ begin
                jsonb_build_object(
                  'id', m.id,
                  'numero', m.numero,
-                 'nombre_archivo', m.numero || '.pdf',
+                 'nombre_archivo', regexp_replace(m.numero, '[^A-Za-z0-9._-]', '-', 'g') || '.pdf',
                  'ruta', m.pdf_ruta,
                  'sha256', m.pdf_sha256,
                  'copias', m.copias,

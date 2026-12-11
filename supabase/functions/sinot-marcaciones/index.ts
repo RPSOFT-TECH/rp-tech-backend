@@ -1,58 +1,34 @@
 // =========================================================
 // Edge Function "sinot-marcaciones" (SINOT-S1-T07, contrato 1)
 //
-// El agente de recepción (BioTime) la llama por ciclo con su clave
-// propia en la cabecera x-sinot-clave. Este endpoint hace exactamente
-// lo que dice el contrato:
+// El agente de recepción (BioTime) la llama en cada ciclo con su clave
+// propia en la cabecera x-sinot-clave. La empresa queda fijada por el
+// secreto SINOT_EMPRESA_ID en el servidor (igual que SIMON y SIREP).
 //
 //   POST /functions/v1/sinot-marcaciones
-//   headers: x-sinot-clave, content-type, x-empresa-id
-//   body: { "agente": "...", "enviado_en": "...", "marcaciones": [...] }
+//   headers: x-sinot-clave, content-type: application/json
+//   body: { "agente": "RECEPCION-01", "enviado_en": "...", "marcaciones": [...] }
 //
-//   marcaciones[].id_biotime   identificador de BioTime (dedup).
+//   marcaciones[].id_biotime  identificador de BioTime (deduplicación).
 //   marcaciones[].codigo      código del huellero.
 //   marcaciones[].nombre      nombre registrado en BioTime.
-//   marcaciones[].fecha_hora "YYYY-MM-DD HH:MM:SS" (hora local de Lima).
-//   marcaciones[].tipo        valor de punch_state de BioTime.
-//   marcaciones[].terminal    terminal / PC de recepción.
+//   marcaciones[].fecha_hora  "YYYY-MM-DD HH:MM:SS" (hora local de Lima).
+//   marcaciones[].tipo        valor de punch_state de BioTime, sin interpretar.
+//   marcaciones[].terminal    terminal / PC de recepción (p. ej. K14).
 //
-// Lote: máximo 500 marcaciones; el agente envía los últimos 3 días por
-// ciclo y la carga inicial desde el 1 de noviembre.
+// Lote: de 1 a 500 marcaciones por envío.
+// Respuesta: { recibidas, insertadas, repetidas, personas_nuevas, errores }
 // =========================================================
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 
-interface MarcacionItem {
-  id_biotime?: string | number | null;
-  codigo?: string | null;
-  nombre?: string | null;
-  fecha_hora?: string | null;
-  tipo?: string | null;
-  terminal?: string | null;
-}
-
 interface LotePayload {
-  agente?: string;
-  enviado_en?: string;
-  marcaciones?: MarcacionItem[];
-}
-
-interface MarcacionInterna {
-  id_externo: string;
-  codigo_huellero: string;
-  fecha: string | null;
-  hora: string | null;
-  tipo_original: string | null;
-  terminal: string | null;
-}
-
-interface ErrorItem {
-  indice: number;
-  motivo: string;
+  agente?: unknown;
+  enviado_en?: unknown;
+  marcaciones?: unknown;
+  procesar_automatico?: unknown;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const FECHA_HORA = /^(\d{4})-(\d{2})-(\d{2}) ([01]\d|2[0-3]):([0-5]\d):([0-5]\d)$/;
-const ID_EXTERNO = /^\d+$/;
 
 const json = (cuerpo: unknown, status = 200) =>
   new Response(JSON.stringify(cuerpo), {
@@ -60,6 +36,7 @@ const json = (cuerpo: unknown, status = 200) =>
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
 
+/** Comparación en tiempo constante; exige clave configurada no vacía. */
 function mismaClave(a: string, b: string): boolean {
   const x = new TextEncoder().encode(a);
   const y = new TextEncoder().encode(b);
@@ -68,7 +45,7 @@ function mismaClave(a: string, b: string): boolean {
   for (let i = 0; i < max; i++) {
     dif |= (x[i] ?? 0) ^ (y[i] ?? 0);
   }
-  return dif === 0;
+  return dif === 0 && y.length > 0;
 }
 
 const URL_SB = Deno.env.get("SUPABASE_URL") ?? "";
@@ -76,73 +53,38 @@ const SERVICIO = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPA
 const CLAVE = (Deno.env.get("SINOT_INGESTA_CLAVE") ?? Deno.env.get("SINOT_INGESTA_TOKEN") ?? "").trim();
 const EMPRESA = (Deno.env.get("SINOT_EMPRESA_ID") ?? "").trim();
 
-function validar(m: MarcacionItem, indice: number): { ok: true; valor: MarcacionInterna } | { ok: false; motivo: string } {
-  const idExterno = String(m?.id_biotime ?? "").trim();
-  const codigo = String(m?.codigo ?? "").trim();
-  const fechaHora = String(m?.fecha_hora ?? "").trim();
-
-  if (!ID_EXTERNO.test(idExterno)) {
-    return { ok: false, motivo: idExterno === "" ? "id_biotime faltante" : "id_biotime inválido" };
-  }
-  if (!codigo || codigo.length > 20) {
-    return { ok: false, motivo: "codigo_huellero_faltante" };
-  }
-  const mfe = FECHA_HORA.exec(fechaHora);
-  if (!mfe) {
-    return { ok: false, motivo: "fecha_hora inválida" };
-  }
-  const [, anio, mes, dia, hora, minu, seg] = mfe;
-  const fecha = `${anio}-${mes}-${dia}`;
-  const ahora = new Date(
-    Number(anio), Number(mes) - 1, Number(dia), Number(hora), Number(minu), Number(seg),
-  );
-  if (
-    ahora.getUTCFullYear() !== Number(anio) ||
-    ahora.getUTCMonth() !== Number(mes) - 1 ||
-    ahora.getUTCDate() !== Number(dia) ||
-    ahora.getUTCHours() !== Number(hora) ||
-    ahora.getUTCMinutes() !== Number(minu) ||
-    ahora.getUTCSeconds() !== Number(seg)
-  ) {
-    return { ok: false, motivo: "fecha_hora inválida" };
-  }
-
-  return {
-    ok: true,
-    valor: {
-      id_externo: idExterno,
-      codigo_huellero: codigo,
-      fecha,
-      hora: `${hora}:${minu}:${seg}`,
-      tipo_original: m?.tipo ?? null,
-      terminal: m?.terminal ?? null,
-    },
-  };
-}
-
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method !== "POST") {
     return json({ ok: false, error: "metodo_no_permitido" }, 405);
   }
 
-  if (!URL_SB || !SERVICIO || !CLAVE || !EMPRESA || !UUID.test(EMPRESA)) {
+  // 1. Autenticación por clave propia (x-sinot-clave; Bearer aceptado solo como legado).
+  const porCabecera = (req.headers.get("x-sinot-clave") ?? "").trim();
+  const authHeader = req.headers.get("Authorization") ?? "";
+  const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+
+  const autorizado =
+    (porCabecera.length > 0 && mismaClave(porCabecera, CLAVE)) ||
+    (porCabecera.length === 0 && bearerToken.length > 0 && mismaClave(bearerToken, CLAVE));
+
+  if (!autorizado) {
+    if (!CLAVE) console.error("sinot-marcaciones: falta configurar SINOT_INGESTA_CLAVE");
+    return json({ ok: false, error: "no_autorizado" }, 401);
+  }
+
+  if (!URL_SB || !SERVICIO || !UUID.test(EMPRESA)) {
+    console.error("sinot-marcaciones: faltan SUPABASE_URL, clave de servicio o SINOT_EMPRESA_ID");
     return json({ ok: false, error: "error_interno" }, 500);
   }
 
-  const porCabecera = req.headers.get("x-sinot-clave") ?? "";
-  const authHeader = req.headers.get("Authorization") ?? "";
-  const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!porCabecera && !bearerToken) {
-    return json({ ok: false, error: "no_autorizado" }, 401);
-  }
-  if (!mismaClave(porCabecera, CLAVE) && !mismaClave(bearerToken, CLAVE)) {
-    return json({ ok: false, error: "no_autorizado" }, 401);
-  }
-
-  const empresaId = (req.headers.get("x-empresa-id") ?? "").trim();
-  if (!empresaId || !UUID.test(empresaId) || empresaId.toLowerCase() !== EMPRESA.toLowerCase()) {
+  // La empresa sale de SINOT_EMPRESA_ID; si se envía x-empresa-id, debe coincidir.
+  const empresaCabecera = (req.headers.get("x-empresa-id") ?? "").trim();
+  if (
+    empresaCabecera.length > 0 &&
+    (!UUID.test(empresaCabecera) || empresaCabecera.toLowerCase() !== EMPRESA.toLowerCase())
+  ) {
     return json(
-      { ok: false, error: "empresa_no_autorizada", mensaje: "x-empresa-id inválido o fuera del alcance del token" },
+      { ok: false, error: "empresa_no_autorizada", mensaje: "x-empresa-id no coincide con la empresa del agente" },
       403,
     );
   }
@@ -154,14 +96,20 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   let payload: LotePayload;
   try {
-    payload = await req.json();
+    const raw = await req.json();
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error();
+    payload = raw as LotePayload;
   } catch {
     return json({ ok: false, error: "json_invalido" }, 400);
   }
 
-  const agent = typeof payload.agente === "string" ? payload.agente.trim() : "";
-  const enviadoEn = typeof payload.enviado_en === "string" ? payload.enviado_en.trim() : "";
+  const agente = typeof payload.agente === "string" ? payload.agente.trim() : "";
+  const enviadoEn = typeof payload.enviado_en === "string" ? payload.enviado_en.trim() : null;
   const marcaciones = Array.isArray(payload.marcaciones) ? payload.marcaciones : null;
+
+  if (!agente) {
+    return json({ ok: false, error: "payload_invalido", mensaje: "agente es obligatorio" }, 422);
+  }
 
   if (!marcaciones || marcaciones.length === 0 || marcaciones.length > 500) {
     return json(
@@ -170,93 +118,34 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 
-  if (!agent) {
-    return json({ ok: false, error: "payload_invalido", mensaje: "agente es obligatorio" }, 422);
-  }
-
-  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
-  const serviceRoleKey =
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY") ?? "";
-  if (!supabaseUrl || !serviceRoleKey) {
-    return json({ ok: false, error: "error_interno" }, 500);
-  }
-
-  const supabase = createClient(supabaseUrl, serviceRoleKey, {
+  const supabase = createClient(URL_SB, SERVICIO, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Personas nuevas detectadas en el lote: se registran como por_revisar.
-  const codigos = Array.from(
-    new Set(
-      marcaciones
-        .map((m) => String(m?.codigo ?? "").trim())
-        .filter((c) => c && c.length <= 20),
-    ),
-  );
-  let personasNuevas = 0;
-  if (codigos.length > 0) {
-    const { data: existentes, error: errorPersonas } = await supabase
-      .from("asistencia_personas")
-      .select("codigo_huellero")
-      .eq("empresa_id", empresaId)
-      .in("codigo_huellero", codigos);
-    if (errorPersonas) {
-      return json({ ok: false, error: "error_personas", detalle: errorPersonas.message }, 500);
-    }
-    const conocidos = new Set<string>((existentes ?? []).map((p) => p.codigo_huellero));
-    for (const codigo of codigos) {
-      if (conocidos.has(codigo)) continue;
-      const { error: errorCrear } = await supabase.from("asistencia_personas").insert({
-        empresa_id: empresaId,
-        nombre_mostrar: `Persona ${codigo}`,
-        nombre_corto: codigo,
-        codigo_huellero: codigo,
-        area: "por_confirmar",
-        cargo: null,
-        estado: "por_revisar",
-        aplica_reglamento: true,
-      });
-      if (errorCrear) {
-        return json({ ok: false, error: "error_personas", detalle: errorCrear.message }, 500);
-      }
-      personasNuevas += 1;
-    }
-  }
-
-  const errores: ErrorItem[] = [];
-  const validas: MarcacionInterna[] = [];
-  marcaciones.forEach((m, i) => {
-    const r = validar(m ?? {}, i + 1);
-    if (r.ok) validas.push(r.valor);
-    else errores.push({ indice: i + 1, motivo: r.motivo });
-  });
-
-  const { data, error: rpcErr } = await supabase.rpc("sinot_ingresar_marcaciones", {
-    p_empresa_id: empresaId,
+  const { data, error: rpcErr } = await supabase.rpc("sinot_ingestar_marcaciones", {
+    p_empresa_id: EMPRESA,
     p_lote_id: crypto.randomUUID(),
-    p_marcaciones: validas,
-    p_procesar_automatico: true,
+    p_marcaciones: marcaciones,
+    p_procesar_automatico: payload.procesar_automatico !== false,
+    p_agente: agente,
   });
 
   if (rpcErr) {
+    console.error("sinot-marcaciones:", rpcErr.message);
     return json({ ok: false, error: "error_procesamiento", detalle: rpcErr.message }, 500);
   }
 
   const res = (data ?? {}) as Record<string, unknown>;
-  const insertadas = Number(res?.insertadas ?? 0);
-  const repetidas = Number(res?.duplicadas ?? 0);
 
   return json({
     ok: true,
-    lote_id: (res?.lote_id as string) ?? null,
-    empresa_id: (res?.empresa_id as string) ?? empresaId,
-    agente: agent,
+    lote_id: (res.lote_id as string) ?? null,
+    agente,
     enviado_en: enviadoEn,
-    recibidas: insertadas + repetidas + errores.length,
-    insertadas,
-    repetidas,
-    personas_nuevas: personasNuevas,
-    errores,
-    procesado_en: (res?.procesado_en as string) ?? null,
+    recibidas: Number(res.recibidas ?? marcaciones.length),
+    insertadas: Number(res.insertadas ?? 0),
+    repetidas: Number(res.repetidas ?? 0),
+    personas_nuevas: Number(res.personas_nuevas ?? 0),
+    errores: Array.isArray(res.errores) ? res.errores : [],
   });
 });

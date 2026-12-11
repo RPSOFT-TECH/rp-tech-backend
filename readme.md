@@ -602,9 +602,9 @@ SINOT agrega el flujo de asistencia de Soporte Técnico: avisos, memorándum por
 | `sinot_procesar(p_empresa_id, p_fecha)` | Calcula el día en `asistencia_dia`, asigna `vez` y acción, crea memorándums y mensajes. |
 | `sinot_memorandum_datos(p_memorandum_id)` | Datos completos para la plantilla del PDF (tardanzas, avisos enviados, memorándum acumulado). |
 | `sinot_memorandum_por_imprimir(p_memorandum_id, p_pdf_ruta, p_pdf_sha256)` | Valida el PDF y pasa el memorándum a `por_imprimir` (art. 29.6: nada se imprime sin validación). |
-| `sinot_memorandum_anular`, `sinot_memorandum_entregar`, `sinot_memorandum_resultado` | Transiciones del memorándum: anular, entregar y resultado (firme / sin efecto). |
+| `sinot_memorandum_anular`, `sinot_memorandum_entregar`, `sinot_memorandum_explicacion`, `sinot_memorandum_resultado` | Transiciones del memorándum: anular, entregar, registrar explicación del trabajador y resultado (firme / sin efecto). |
 | `sinot_impresion_listar(p_empresa_id)` / `sinot_impresion_confirmar(...)` | Lista de documentos por imprimir y confirmación (`impreso` / `error`). |
-| `sinot_ingestar_marcaciones(...)` | Guarda lotes, deduplica por `id_biotime` y crea personas nuevas como `por_revisar`. |
+| `sinot_ingestar_marcaciones(...)` | Guarda lotes con `origen = 'huellero'`, registra el lote en `asistencia_importaciones`, deduplica por `id_biotime`, crea personas nuevas como `por_revisar` y ejecuta `sinot_procesar`. |
 
 **Edge Functions.**
 

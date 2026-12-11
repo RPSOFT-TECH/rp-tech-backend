@@ -2,17 +2,16 @@
 -- SINOT-S1-T11: pruebas pgTAP de la función sinot_impresion
 --   GET  -> sinot_impresion_listar: documentos en Por imprimir.
 --   POST -> sinot_impresion_confirmar: confirma impreso o error.
--- Se corrigen con: npx supabase test db
+-- Se corre con: npx supabase test db
 --
 -- Reglas verificadas:
 --   - La lista solo trae documentos con PDF, SHA-256 y ruta de la
 --     empresa pedida (estado Por imprimir).
 --   - Confirmar "impreso" deja el documento fuera de la lista.
 --   - Confirmar "error" lo deja para el siguiente ciclo y guarda el
---     detalle; nunca sale sola.
+--     detalle; nunca sale solo.
 --   - Ningún documento se confirma sin el PDF o desde otro estado.
---   - Solo el service_role ejecuta las funciones (la clave de la
---     agente es la que las protege).
+--   - Solo service_role ejecuta las funciones (protegido por clave propia).
 -- =========================================================
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -47,7 +46,7 @@ select
   gen_random_uuid() as memo_error_id;
 grant select on m to authenticated;
 
--- Documento listable: por imprimir, con PDF, SHA-256 y dos copias.
+-- 1. Documento listable: por imprimir, con PDF, SHA-256 y dos copias.
 insert into public.sinot_memorandums (
   id, empresa_id, numero, persona_id, periodo, numero_acumulado, estado, pdf_ruta, pdf_sha256,
   copias, validado_en, creado_en
@@ -62,9 +61,9 @@ select
   (select id from e) || '/MEM-2030-0001.pdf',
   repeat('b', 64),
   2,
-  now(), now();
+  now() - interval '5 minutes', now() - interval '5 minutes';
 
--- Documento sin PDF: nunca entra en la lista ni se puede confirmar.
+-- 2. Documento por validar sin PDF: nunca entra en la lista ni se puede confirmar.
 insert into public.sinot_memorandums (
   id, empresa_id, numero, persona_id, periodo, numero_acumulado, estado, pdf_ruta, pdf_sha256,
   copias, validado_en, creado_en
@@ -74,9 +73,9 @@ select
   (select p.id from public.asistencia_personas p
      where p.empresa_id = (select id from e) and p.codigo_huellero = 'I01'),
   '2030-04', 2, 'por_validar',
-  null, null, 1, null, now();
+  null, null, 1, null, now() - interval '4 minutes';
 
--- Documento listable para el caso de error de impresión.
+-- 3. Segundo documento listable para el caso de error de impresión.
 insert into public.sinot_memorandums (
   id, empresa_id, numero, persona_id, periodo, numero_acumulado, estado, pdf_ruta, pdf_sha256,
   copias, validado_en, creado_en
@@ -88,28 +87,29 @@ select
   (select p.id from public.asistencia_personas p
      where p.empresa_id = (select id from e) and p.codigo_huellero = 'I01'),
   '2030-04', 4, 'por_imprimir',
-  (select id from e) || '/MEM-2030-0004.pdf', repeat('c', 64), 3, now(), now();
+  (select id from e) || '/MEM-2030-0004.pdf', repeat('c', 64), 3,
+  now() - interval '1 minute', now() - interval '1 minute';
 
 -- ---------------------------------------------------------
--- 1. Lista: solo el documento con PDF del estado Por imprimir
+-- 1. Lista: solo los dos documentos con PDF en estado Por imprimir
 -- ---------------------------------------------------------
 select is(
   jsonb_array_length(public.sinot_impresion_listar((select id from e))),
-  1, 'La lista trae un solo documento en Por imprimir con PDF');
+  2, 'La lista trae solo los 2 documentos en Por imprimir con PDF (excluye por_validar)');
 select is(
-  jsonb_array_element(public.sinot_impresion_listar((select id from e)), 1) ->> 'numero',
-  'MEM-2030-0001', 'El elemento de la lista trae el número del memorándum');
+  jsonb_array_element(public.sinot_impresion_listar((select id from e)), 0) ->> 'numero',
+  'MEM-2030-0001', 'El primer elemento ordenado por validado_en es MEM-2030-0001');
 select is(
-  (jsonb_array_element(public.sinot_impresion_listar((select id from e)), 1) ->> 'copias')::int,
+  (jsonb_array_element(public.sinot_impresion_listar((select id from e)), 0) ->> 'copias')::int,
   2, 'La lista trae las copias configuradas');
 select is(
-  jsonb_array_element(public.sinot_impresion_listar((select id from e)), 1) ->> 'sha256',
+  jsonb_array_element(public.sinot_impresion_listar((select id from e)), 0) ->> 'sha256',
   repeat('b', 64), 'La lista trae la huella SHA-256 del PDF');
 select is(
-  jsonb_array_element(public.sinot_impresion_listar((select id from e)), 1) ->> 'nombre_archivo'),
+  jsonb_array_element(public.sinot_impresion_listar((select id from e)), 0) ->> 'nombre_archivo',
   'MEM-2030-0001.pdf', 'El nombre de archivo es <numero>.pdf');
 select is(
-  (jsonb_array_element(public.sinot_impresion_listar((select id from e)), 1) ->> 'intentos')::int,
+  (jsonb_array_element(public.sinot_impresion_listar((select id from e)), 0) ->> 'intentos')::int,
   0, 'El documento nuevo arranca sin intentos de impresión');
 
 -- ---------------------------------------------------------
@@ -137,7 +137,7 @@ select is(
 
 select is(
   jsonb_array_length(public.sinot_impresion_listar((select id from e))),
-  0, 'La lista ya no incluye el documento impreso');
+  1, 'La lista ya no incluye el documento confirmado como impreso');
 
 -- ---------------------------------------------------------
 -- 3. Error de impresión: queda para el siguiente ciclo
@@ -162,7 +162,7 @@ select is(
      and accion = 'memorandum_error_impresion'),
   1, 'El error de impresión queda en sinot_eventos');
 select is(
-  (jsonb_array_element(public.sinot_impresion_listar((select id from e)), 1) ->> 'numero'),
+  (jsonb_array_element(public.sinot_impresion_listar((select id from e)), 0) ->> 'numero'),
   'MEM-2030-0004', 'La lista sigue con el documento que tuvo error para el siguiente ciclo');
 
 -- ---------------------------------------------------------

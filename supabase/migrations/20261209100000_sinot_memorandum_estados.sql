@@ -98,22 +98,58 @@ values ('sinot-documentos', 'sinot-documentos', false)
 on conflict (id) do nothing;
 
 -- Los PDF y las fotos del cargo quedan bajo <empresa_id>/...
+drop policy if exists sinot_documentos_leer on storage.objects;
 create policy sinot_documentos_leer on storage.objects
   for select to authenticated
   using (
     bucket_id = 'sinot-documentos'
     and public.sinot_tiene_acceso_lectura()
-    and (storage.foldername(name))[1] = public.sinot_empresa_actual()::text
+    and (
+      public.es_superadmin()
+      or (storage.foldername(name))[1] = public.sinot_empresa_actual()::text
+    )
   );
 
 -- La foto del cargo y la explicación las sube gerencia o coordinación.
 -- Los PDF los sube la Edge Function con la clave de servicio.
+drop policy if exists sinot_documentos_subir on storage.objects;
 create policy sinot_documentos_subir on storage.objects
   for insert to authenticated
   with check (
     bucket_id = 'sinot-documentos'
     and public.sinot_tiene_acceso_lectura()
-    and (storage.foldername(name))[1] = public.sinot_empresa_actual()::text
+    and (
+      public.es_superadmin()
+      or (storage.foldername(name))[1] = public.sinot_empresa_actual()::text
+    )
+  );
+
+-- Escritura directa sobre memorándums y su detalle restringida a gerencia;
+-- coordinación opera entrega y explicación mediante funciones con auditoría.
+drop policy if exists sinot_memorandums_operacion_write on public.sinot_memorandums;
+drop policy if exists sinot_memorandums_gerencia_write on public.sinot_memorandums;
+create policy sinot_memorandums_gerencia_write on public.sinot_memorandums
+  for all to authenticated
+  using (
+    public.sinot_es_gerencia()
+    and (public.es_superadmin() or empresa_id = public.sinot_empresa_actual())
+  )
+  with check (
+    public.sinot_es_gerencia()
+    and (public.es_superadmin() or empresa_id = public.sinot_empresa_actual())
+  );
+
+drop policy if exists sinot_memorandum_detalle_write on public.sinot_memorandum_detalle;
+drop policy if exists sinot_memorandum_detalle_gerencia_write on public.sinot_memorandum_detalle;
+create policy sinot_memorandum_detalle_gerencia_write on public.sinot_memorandum_detalle
+  for all to authenticated
+  using (
+    public.sinot_es_gerencia()
+    and (public.es_superadmin() or empresa_id = public.sinot_empresa_actual())
+  )
+  with check (
+    public.sinot_es_gerencia()
+    and (public.es_superadmin() or empresa_id = public.sinot_empresa_actual())
   );
 
 -- ---------------------------------------------------------
@@ -184,9 +220,8 @@ begin
   v_limite := coalesce(v_limite, (v_m.creado_en at time zone 'America/Lima')::date);
 
   -- Tardanzas que este memorándum imprime: las acumuladas del periodo
-  -- hasta la fecha del memorándum. Son las mismas que cuentan la vez en
-  -- sinot_procesar (leve y grave, vigentes), por eso la plantilla puede
-  -- traer hasta 6 filas y entrar en una página A4.
+  -- hasta la fecha del memorándum (leve, grave, muy_grave vigentes y
+  -- fuera de hora autorizadas que cuentan como tardanza).
   select coalesce(
            jsonb_agg(
              jsonb_build_object(
@@ -206,8 +241,10 @@ begin
      and t.persona_id = v_m.persona_id
      and t.periodo = v_m.periodo
      and t.fecha <= v_limite
-     and t.estado = 'vigente'
-     and t.tramo in ('leve', 'grave');
+     and (
+       (t.estado = 'vigente' and t.tramo in ('leve', 'grave', 'muy_grave'))
+       or (t.estado = 'autorizada' and coalesce(t.accion, '') not in ('ninguna', ''))
+     );
 
   if jsonb_array_length(v_tardanzas) = 0 then
     -- Compatibilidad: memorándums viejos o cargados a mano sin el
@@ -427,15 +464,66 @@ begin
      and p.tipo = 'memorandum';
 
   if v_texto is not null then
-    v_texto := replace(replace(replace(replace(replace(replace(replace(v_texto,
+    -- Resuelve plantillas con llave doble {{...}} o simple {...}.
+    v_texto := replace(replace(replace(replace(replace(replace(replace(replace(v_texto,
       '{{nombre}}',  coalesce(v_persona.nombre_corto, '')),
       '{{fecha}}',   coalesce(to_char(v_t.fecha, 'DD/MM/YYYY'), '')),
       '{{hora}}',    coalesce(to_char(v_t.hora_ingreso, 'HH24:MI'), '')),
       '{{minutos}}', coalesce(v_t.minutos::text, '')),
+      '{{tramo}}',   coalesce(v_t.tramo, '')),
       '{{vez}}',     v_vez::text),
       '{{periodo}}', v_periodo),
       '{{numero}}',  v_m.numero);
+    v_texto := replace(replace(replace(replace(replace(replace(replace(replace(v_texto,
+      '{nombre}',  coalesce(v_persona.nombre_corto, '')),
+      '{fecha}',   coalesce(to_char(v_t.fecha, 'DD/MM/YYYY'), '')),
+      '{hora}',    coalesce(to_char(v_t.hora_ingreso, 'HH24:MI'), '')),
+      '{minutos}', coalesce(v_t.minutos::text, '')),
+      '{tramo}',   coalesce(v_t.tramo, '')),
+      '{vez}',     v_vez::text),
+      '{periodo}', v_periodo),
+      '{numero}',  v_m.numero);
   end if;
+
+  -- Congela en sinot_memorandum_detalle lo impreso en ambas tablas (tardanzas y avisos enviados).
+  insert into public.sinot_memorandum_detalle (empresa_id, memorandum_id, tardanza_id)
+  select v_m.empresa_id, v_m.id, t.id
+    from public.sinot_tardanzas t
+   where t.empresa_id = v_m.empresa_id
+     and t.persona_id = v_m.persona_id
+     and t.periodo = v_m.periodo
+     and t.fecha <= coalesce(v_t.fecha, (v_m.creado_en at time zone 'America/Lima')::date)
+     and (
+       (t.estado = 'vigente' and t.tramo in ('leve', 'grave', 'muy_grave'))
+       or (t.estado = 'autorizada' and coalesce(t.accion, '') not in ('ninguna', ''))
+     )
+     and not exists (
+       select 1
+         from public.sinot_memorandum_detalle d
+        where d.memorandum_id = v_m.id
+          and d.tardanza_id = t.id
+     );
+
+  insert into public.sinot_memorandum_detalle (empresa_id, memorandum_id, mensaje_id)
+  select v_m.empresa_id, v_m.id, ms.id
+    from public.sinot_mensajes ms
+   where ms.empresa_id = v_m.empresa_id
+     and ms.persona_id = v_m.persona_id
+     and ms.tipo in ('aviso', 'advertencia')
+     and ms.estado = 'enviado'
+     and exists (
+       select 1
+         from public.sinot_tardanzas t
+        where t.id = ms.tardanza_id
+          and t.periodo = v_m.periodo
+          and t.fecha <= coalesce(v_t.fecha, (v_m.creado_en at time zone 'America/Lima')::date)
+     )
+     and not exists (
+       select 1
+         from public.sinot_memorandum_detalle d
+        where d.memorandum_id = v_m.id
+          and d.mensaje_id = ms.id
+     );
 
   v_estado := case coalesce(v_cfg.modo_envio, 'revision')
                 when 'automatico' then 'por_enviar'
@@ -514,7 +602,6 @@ grant execute on function public.sinot_memorandum_por_imprimir(uuid, text, text)
 
 -- ---------------------------------------------------------
 -- 6. Recalcular la vez en el periodo cuando se anula una tardanza
---    Misma regla que sinot_procesar: solo leve y grave cuentan vez.
 -- ---------------------------------------------------------
 create or replace function public.sinot_recalcular_conteo(
   p_empresa_id uuid,
@@ -537,9 +624,11 @@ begin
      where empresa_id = p_empresa_id
        and persona_id = p_persona_id
        and periodo = p_periodo
-       and estado = 'vigente'
-       and tramo in ('leve', 'grave')
-     order by fecha
+       and (
+         (estado = 'vigente' and tramo in ('leve', 'grave', 'muy_grave'))
+         or (estado = 'autorizada' and coalesce(accion, '') not in ('ninguna', ''))
+       )
+     order by fecha, creado_en
   loop
     v_vez := v_vez + 1;
 
@@ -609,11 +698,15 @@ begin
 
   v_estado_antes := v_m.estado;
 
+  -- Anula únicamente la tardanza que originó este memorándum (la más reciente de su detalle).
   for v_det in
-    select tardanza_id
-      from public.sinot_memorandum_detalle
-     where memorandum_id = v_m.id
-       and tardanza_id is not null
+    select d.tardanza_id
+      from public.sinot_memorandum_detalle d
+      join public.sinot_tardanzas t on t.id = d.tardanza_id
+     where d.memorandum_id = v_m.id
+       and d.tardanza_id is not null
+     order by t.fecha desc, t.creado_en desc
+     limit 1
   loop
     update public.sinot_tardanzas
        set estado         = 'anulada',
@@ -622,7 +715,7 @@ begin
            motivo         = coalesce(motivo, v_motivo),
            actualizado_en = now()
      where id = v_det.tardanza_id
-       and estado in ('vigente', 'por_decidir');
+       and estado in ('vigente', 'por_decidir', 'autorizada');
   end loop;
 
   update public.sinot_mensajes
@@ -763,6 +856,106 @@ $$;
 
 revoke all on function public.sinot_memorandum_entregar(uuid, text, text) from public, anon;
 grant execute on function public.sinot_memorandum_entregar(uuid, text, text) to authenticated;
+
+-- ---------------------------------------------------------
+-- 8b. Registrar explicación del trabajador (coordinación o gerencia)
+-- ---------------------------------------------------------
+create or replace function public.sinot_memorandum_explicacion(
+  p_memorandum_id    uuid,
+  p_explicacion      text default null,
+  p_explicacion_ruta text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_m    public.sinot_memorandums;
+  v_expl text := nullif(btrim(coalesce(p_explicacion, '')), '');
+  v_ruta text := nullif(btrim(coalesce(p_explicacion_ruta, '')), '');
+begin
+  if p_memorandum_id is null then
+    raise exception 'p_memorandum_id es obligatorio' using errcode = '22023';
+  end if;
+  if v_expl is null and v_ruta is null then
+    raise exception 'Ingresa el texto o adjunta el archivo de la explicación'
+      using errcode = '22023';
+  end if;
+  if v_expl is not null and char_length(v_expl) > 2000 then
+    raise exception 'La explicación no puede pasar de 2000 caracteres'
+      using errcode = '22023';
+  end if;
+
+  select * into v_m
+    from public.sinot_memorandums
+   where id = p_memorandum_id
+   for update;
+
+  if not found then
+    raise exception 'Memorándum no encontrado' using errcode = 'P0002';
+  end if;
+  if not (public.es_superadmin()
+          or (v_m.empresa_id = public.empresa_actual()
+              and (public.tiene_rol('gerente') or public.tiene_rol('coordinador')))) then
+    raise exception 'Solo coordinación o gerencia registra la explicación'
+      using errcode = '42501';
+  end if;
+  if v_m.estado <> 'entregado' then
+    raise exception 'La explicación se registra sobre un memorándum entregado (estado: %)', v_m.estado
+      using errcode = 'P0001';
+  end if;
+
+  if v_ruta is not null then
+    if v_ruta not like v_m.empresa_id::text || '/%' then
+      raise exception 'La explicación adjunta no corresponde a la empresa del memorándum'
+        using errcode = '22023';
+    end if;
+    if not exists (
+      select 1 from storage.objects o
+       where o.bucket_id = 'sinot-documentos' and o.name = v_ruta
+    ) then
+      raise exception 'La explicación adjunta no está en el bucket sinot-documentos'
+        using errcode = '22023';
+    end if;
+  end if;
+
+  update public.sinot_memorandums
+     set explicacion      = coalesce(v_expl, explicacion),
+         explicacion_ruta = coalesce(v_ruta, explicacion_ruta),
+         actualizado_en   = now()
+   where id = v_m.id
+   returning * into v_m;
+
+  insert into public.sinot_eventos (
+    empresa_id, tabla, registro_id, accion, antes, despues, usuario_id
+  ) values (
+    v_m.empresa_id,
+    'sinot_memorandums',
+    v_m.id,
+    'memorandum_explicacion',
+    jsonb_build_object('estado', v_m.estado),
+    jsonb_build_object(
+      'estado', v_m.estado,
+      'explicacion', v_m.explicacion,
+      'explicacion_ruta', v_m.explicacion_ruta
+    ),
+    auth.uid()
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'id', v_m.id,
+    'numero', v_m.numero,
+    'estado', v_m.estado,
+    'explicacion', v_m.explicacion,
+    'explicacion_ruta', v_m.explicacion_ruta
+  );
+end;
+$$;
+
+revoke all on function public.sinot_memorandum_explicacion(uuid, text, text) from public, anon;
+grant execute on function public.sinot_memorandum_explicacion(uuid, text, text) to authenticated;
 
 -- ---------------------------------------------------------
 -- 9. Resultado: firme o sin efecto
