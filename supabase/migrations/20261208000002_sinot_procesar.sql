@@ -3,6 +3,8 @@
 --   - SECURITY DEFINER + SET search_path = ''
 --   - Solo lectura sobre tablas de asistencia_*; escritura aislada en sinot_*
 --   - Respeta decisiones manuales (autorizada, no_autorizada, anulada)
+--   - Los tramos leve, grave y muy grave cuentan como tardanza y acumulan
+--     vez en el periodo; fuera_de_hora pasa a "Por decidir".
 
 create or replace function public.sinot_procesar(
   p_empresa_id uuid,
@@ -172,9 +174,6 @@ begin
     if v_rec.tramo = 'a_tiempo' then
       v_estado := 'vigente';
       v_accion := 'ninguna';
-    elsif v_rec.tramo = 'muy_grave' then
-      v_estado := 'por_decidir';
-      v_accion := 'por_decidir';
     elsif v_rec.tramo = 'fuera_de_hora' then
       v_estado := 'por_decidir';
       v_accion := 'inasistencia';
@@ -187,7 +186,7 @@ begin
          and t.periodo = v_periodo
          and t.fecha < p_fecha
          and t.estado = 'vigente'
-         and t.tramo in ('leve', 'grave');
+         and t.tramo in ('leve', 'grave', 'muy_grave');
 
       select r.accion
         into v_accion

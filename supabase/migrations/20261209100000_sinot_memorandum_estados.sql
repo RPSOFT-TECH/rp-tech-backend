@@ -185,8 +185,8 @@ begin
 
   -- Tardanzas que este memorándum imprime: las acumuladas del periodo
   -- hasta la fecha del memorándum. Son las mismas que cuentan la vez en
-  -- sinot_procesar (leve y grave, vigentes), por eso la plantilla puede
-  -- traer hasta 6 filas y entrar en una página A4.
+  -- sinot_procesar (leve, grave y muy grave, vigentes), por eso la
+  -- plantilla puede traer hasta 6 filas y entrar en una página A4.
   select coalesce(
            jsonb_agg(
              jsonb_build_object(
@@ -207,7 +207,7 @@ begin
      and t.periodo = v_m.periodo
      and t.fecha <= v_limite
      and t.estado = 'vigente'
-     and t.tramo in ('leve', 'grave');
+     and t.tramo in ('leve', 'grave', 'muy_grave');
 
   if jsonb_array_length(v_tardanzas) = 0 then
     -- Compatibilidad: memorándums viejos o cargados a mano sin el
@@ -514,7 +514,8 @@ grant execute on function public.sinot_memorandum_por_imprimir(uuid, text, text)
 
 -- ---------------------------------------------------------
 -- 6. Recalcular la vez en el periodo cuando se anula una tardanza
---    Misma regla que sinot_procesar: solo leve y grave cuentan vez.
+--    Misma regla que sinot_procesar: solo leve, grave y muy grave
+--    cuentan vez.
 -- ---------------------------------------------------------
 create or replace function public.sinot_recalcular_conteo(
   p_empresa_id uuid,
@@ -538,7 +539,7 @@ begin
        and persona_id = p_persona_id
        and periodo = p_periodo
        and estado = 'vigente'
-       and tramo in ('leve', 'grave')
+       and tramo in ('leve', 'grave', 'muy_grave')
      order by fecha
   loop
     v_vez := v_vez + 1;
