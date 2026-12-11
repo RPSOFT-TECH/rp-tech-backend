@@ -96,7 +96,8 @@ revoke all on function public.sinot_recalcular_conteo(uuid, uuid, text)
 -- ---------------------------------------------------------
 -- 3. Mensaje de corrección (interna)
 --    Reemplaza nombre, fecha, motivo y conteo; no crea nada si falta
---    la plantilla, el teléfono o si ya hay una corrección vigente.
+--    la plantilla o si ya hay una corrección vigente. Sin teléfono el
+--    mensaje igual se crea y la bandeja lo muestra como "Sin teléfono".
 -- ---------------------------------------------------------
 create or replace function public.sinot_correccion_mensaje(
   p_empresa_id  uuid,
@@ -148,7 +149,7 @@ begin
      and apc.empresa_id = ap.empresa_id
    where ap.id = p_persona_id;
 
-  if v_plantilla is null or v_telefono is null then
+  if v_plantilla is null then
     return false;
   end if;
 
@@ -1277,7 +1278,7 @@ begin
                       else 'por_aprobar'
                     end;
 
-    if v_plantilla is not null and v_telefono is not null and not exists (
+    if v_plantilla is not null and not exists (
       select 1
         from public.sinot_mensajes m
        where m.empresa_id = v_empresa
