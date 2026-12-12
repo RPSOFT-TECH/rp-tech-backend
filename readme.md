@@ -605,7 +605,9 @@ SINOT agrega el flujo de asistencia de Soporte Técnico: avisos, memorándum por
 
 | Función | Qué hace |
 |---|---|
-| `sinot_procesar(p_empresa_id, p_fecha)` | Calcula el día en `asistencia_dia`, asigna `vez` y acción, crea memorándums y mensajes. |
+| `sinot_procesar(p_empresa_id, p_fecha)` | Toma el día de `asistencia_calcular` (la misma regla de `asistencia_dia` y de SIMON). Leve, grave y muy grave cuentan; fuera de hora queda por decidir. Asigna `vez` y acción, crea el memorándum (3.ª en adelante) y los mensajes de aviso y advertencia. Si el día queda justificado, anula la tardanza y prepara la corrección. Si la empresa no tiene configuración de SINOT, la crea (`sinot_preparar_empresa`). |
+| `sinot_decidir(p_tardanza_id, p_autorizado, p_motivo)` | Coordinación o gerencia: un fuera de hora autorizado cuenta como muy grave; no autorizado queda como inasistencia. |
+| `sinot_reprocesar(p_fecha)` | Coordinación o gerencia: recalcula un día de su empresa (después de registrar o borrar una novedad). |
 | `sinot_memorandum_datos(p_memorandum_id)` | Datos completos para la plantilla del PDF (tardanzas, avisos enviados, memorándum acumulado). |
 | `sinot_memorandum_por_imprimir(p_memorandum_id, p_pdf_ruta, p_pdf_sha256)` | Valida el PDF y pasa el memorándum a `por_imprimir` (art. 29.6: nada se imprime sin validación). |
 | `sinot_memorandum_anular`, `sinot_memorandum_entregar`, `sinot_memorandum_explicacion`, `sinot_memorandum_resultado` | Transiciones del memorándum: anular, entregar, registrar explicación del trabajador y resultado (firme / sin efecto). |
@@ -622,7 +624,7 @@ SINOT agrega el flujo de asistencia de Soporte Técnico: avisos, memorándum por
 
 **Flujo.** BioTime → agente → `sinot-marcaciones` → `sinot_procesar` → bandeja → validación (`sinot-memorandum-pdf`) → agente descarga y confirma (`sinot-impresion`) → entrega y resultado.
 
-**Pruebas.** `supabase/tests/database/sinot_*.test.sql` (pgTAP).
+**Pruebas.** `supabase/tests/database/sinot_*.test.sql` (pgTAP). `sinot_procesar.test.sql` tiene una prueba por cada caso límite del documento del Sprint 1. Los datos de prueba (`supabase/seeds/05_sinot.sql`) procesan las últimas 3 semanas de las personas ficticias de `04_simon.sql`.
 
 ---
 
