@@ -633,3 +633,208 @@ end;
 $$;
 revoke execute on function public.sinot_reprocesar(date) from public, anon;
 grant execute on function public.sinot_reprocesar(date) to authenticated;
+
+-- ---------------------------------------------------------
+-- 8. Memorándum acumulado: con el número como desempate. Antes, los
+--    memorándums creados en la misma transacción (un lote o un
+--    reproceso) se contaban todos y el primero salía como "3".
+--    Misma función de 20261211100400, con ese único cambio.
+-- ---------------------------------------------------------
+create or replace function public.sinot_memorandum_datos(p_memorandum_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_m         public.sinot_memorandums;
+  v_persona   public.asistencia_personas;
+  v_empresa   public.empresas;
+  v_cfg       public.sinot_configuracion;
+  v_validador text;
+  v_uid       uuid := auth.uid();
+  v_limite    date;
+  v_tardanzas jsonb;
+  v_avisos    jsonb;
+  v_acumulado integer;
+  v_vez       integer;
+begin
+  if p_memorandum_id is null then
+    raise exception 'p_memorandum_id es obligatorio' using errcode = '22023';
+  end if;
+
+  select * into v_m
+    from public.sinot_memorandums
+   where id = p_memorandum_id;
+
+  if not found then
+    return null;
+  end if;
+
+  -- Con usuario de la app solo la gerencia de la empresa puede generar
+  -- el PDF; la clave de servicio (sin uid) pasa sin este filtro.
+  if v_uid is not null
+     and not (public.es_superadmin()
+              or (v_m.empresa_id = public.empresa_actual()
+                  and public.tiene_rol('gerente'))) then
+    raise exception 'Solo el Gerente Técnico genera el PDF del memorándum'
+      using errcode = '42501';
+  end if;
+
+  select * into v_persona
+    from public.asistencia_personas
+   where id = v_m.persona_id;
+
+  select * into v_empresa
+    from public.empresas
+   where id = v_m.empresa_id;
+
+  select * into v_cfg
+    from public.sinot_configuracion
+   where empresa_id = v_m.empresa_id;
+
+  select max(t.fecha)
+    into v_limite
+    from public.sinot_memorandum_detalle d
+    join public.sinot_tardanzas t on t.id = d.tardanza_id
+   where d.memorandum_id = v_m.id;
+
+  v_limite := coalesce(v_limite, (v_m.creado_en at time zone 'America/Lima')::date);
+
+  -- Tardanzas que este memorándum imprime: las acumuladas del periodo
+  -- hasta la fecha del memorándum (leve, grave, muy_grave vigentes y
+  -- fuera de hora autorizadas que cuentan como tardanza).
+  select coalesce(
+           jsonb_agg(
+             jsonb_build_object(
+               'fecha',        to_char(t.fecha, 'DD/MM/YYYY'),
+               'hora_ingreso', to_char(t.hora_ingreso, 'HH24:MI'),
+               'minutos',      t.minutos,
+               'tramo',        t.tramo,
+               'en_cliente',   t.en_cliente,
+               'vez',          t.vez
+             ) order by t.fecha
+           ),
+           '[]'::jsonb
+         )
+    into v_tardanzas
+    from public.sinot_tardanzas t
+   where t.empresa_id = v_m.empresa_id
+     and t.persona_id = v_m.persona_id
+     and t.periodo = v_m.periodo
+     and t.fecha <= v_limite
+     and (
+       (t.estado = 'vigente' and t.tramo in ('leve', 'grave', 'muy_grave'))
+       or (t.estado = 'autorizada' and coalesce(t.accion, '') not in ('ninguna', ''))
+     );
+
+  if jsonb_array_length(v_tardanzas) = 0 then
+    -- Compatibilidad: memorándums viejos o cargados a mano sin el
+    -- periodo de la tardanza; se muestran las de su detalle.
+    select coalesce(
+             jsonb_agg(
+               jsonb_build_object(
+                 'fecha',        to_char(t.fecha, 'DD/MM/YYYY'),
+                 'hora_ingreso', to_char(t.hora_ingreso, 'HH24:MI'),
+                 'minutos',      t.minutos,
+                 'tramo',        t.tramo,
+                 'en_cliente',   t.en_cliente,
+                 'vez',          t.vez
+               ) order by t.fecha
+             ),
+             '[]'::jsonb
+           )
+      into v_tardanzas
+      from public.sinot_memorandum_detalle d
+      join public.sinot_tardanzas t on t.id = d.tardanza_id
+     where d.memorandum_id = v_m.id;
+  end if;
+
+  select max(t.vez)
+    into v_vez
+    from public.sinot_memorandum_detalle d
+    join public.sinot_tardanzas t on t.id = d.tardanza_id
+   where d.memorandum_id = v_m.id;
+
+  -- Avisos y advertencias enviados a la persona en el periodo.
+  select coalesce(
+           jsonb_agg(
+             jsonb_build_object(
+               'fecha_hora', to_char(
+                 coalesce(ms.enviado_en, ms.creado_en) at time zone 'America/Lima',
+                 'DD/MM/YYYY HH24:MI'),
+               'medio', case ms.proveedor
+                          when 'manual' then 'WhatsApp (manual)'
+                          when 'api_meta' then 'WhatsApp (API)'
+                          else 'WhatsApp'
+                        end,
+               'tipo', ms.tipo
+             ) order by coalesce(ms.enviado_en, ms.creado_en)
+           ),
+           '[]'::jsonb
+         )
+    into v_avisos
+    from public.sinot_mensajes ms
+   where ms.empresa_id = v_m.empresa_id
+     and ms.persona_id = v_m.persona_id
+     and ms.tipo in ('aviso', 'advertencia')
+     and ms.estado = 'enviado'
+     and exists (
+       select 1
+         from public.sinot_tardanzas t
+        where t.id = ms.tardanza_id
+          and t.periodo = v_m.periodo
+          and t.fecha <= v_limite
+     );
+
+  -- Memorándums acumulados durante la vigencia del reglamento:
+  -- cuentan los emitidos hasta este, salvo anulados y sin efecto.
+  select count(*)::integer
+    into v_acumulado
+    from public.sinot_memorandums x
+   where x.empresa_id = v_m.empresa_id
+     and x.persona_id = v_m.persona_id
+     and x.estado not in ('anulado', 'sin_efecto')
+     and (x.creado_en, x.numero) <= (v_m.creado_en, v_m.numero);
+
+  select p.nombre_completo
+    into v_validador
+    from public.perfiles p
+   where p.id = coalesce(v_uid, v_m.validado_por);
+
+  return jsonb_build_object(
+    'id', v_m.id,
+    'numero', v_m.numero,
+    'estado', v_m.estado,
+    'empresa', jsonb_build_object(
+      'id', v_empresa.id,
+      'nombre', v_empresa.nombre,
+      'ruc', v_empresa.ruc
+    ),
+    'persona', jsonb_build_object(
+      'id', v_persona.id,
+      'nombre', v_persona.nombre_mostrar,
+      'nombre_corto', v_persona.nombre_corto,
+      'cargo', v_persona.cargo,
+      'area', v_persona.area
+    ),
+    'periodo', v_m.periodo,
+    'periodo_conteo', coalesce(v_cfg.periodo_conteo, 'mes'),
+    'vez_periodo', coalesce(v_vez, v_m.numero_acumulado),
+    'numero_acumulado', v_acumulado,
+    'fecha_emision', to_char((v_m.creado_en at time zone 'America/Lima')::date, 'DD/MM/YYYY'),
+    'validado_por_nombre', v_validador,
+    'validado_en', v_m.validado_en,
+    'entregado_en', v_m.entregado_en,
+    'explicacion', v_m.explicacion,
+    'explicacion_ruta', v_m.explicacion_ruta,
+    'foto_cargo_ruta', v_m.foto_cargo_ruta,
+    'testigo', v_m.testigo,
+    'tardanzas', v_tardanzas,
+    'avisos', v_avisos,
+    'total_tardanzas', jsonb_array_length(v_tardanzas),
+    'total_avisos', jsonb_array_length(v_avisos)
+  );
+end;
+$$;

@@ -16,7 +16,7 @@ Se toma `feature/SINOT-S1-T10-T11-memorandum-impresion` como base (incluye T06 a
 | Fuera de hora: Autorizado cuenta como muy grave; No autorizado es inasistencia | Sin función | `sinot_decidir` |
 | Se ejecuta al registrar o borrar una novedad | Sin función | `sinot_reprocesar(fecha)`, que llama la app |
 | El mensaje del memorándum sale después de la validación | Se creaba al generar el memorándum | Lo prepara `sinot_memorandum_por_imprimir` |
-| Número de memorándum acumulado durante la vigencia del reglamento | Se guardaba la vez del periodo | Cuenta los memorándums de la persona que no están anulados ni sin efecto |
+| Número de memorándum acumulado durante la vigencia del reglamento | Se guardaba la vez del periodo, y el PDF contaba también los memorándums creados en el mismo momento (el primero salía como "3") | Cuenta los memorándums de la persona hasta ese, sin anulados ni sin efecto |
 | Plantillas con variables entre llaves y textos del documento | Textos de ejemplo con `{{ }}` y periodo "2026-12" | Plantillas del documento, `{variable}` (acepta `{{variable}}`) y periodo "del mes" o "de la semana" |
 | Configuración por empresa | Solo existía si se insertaba a mano: en producción `sinot_procesar` fallaba | `sinot_preparar_empresa` la crea con reglas y plantillas |
 | Datos de prueba: 12 personas y 3 semanas | El seed apuntaba a una empresa inexistente y no se cargaba | Procesa 3 semanas de las personas ficticias de `04_simon.sql` |

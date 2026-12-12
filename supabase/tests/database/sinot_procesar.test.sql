@@ -6,7 +6,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(33);
+select plan(34);
 
 -- ---------------------------------------------------------------------------
 -- Empresa de prueba. La configuración, reglas y plantillas de SINOT las crea
@@ -143,6 +143,12 @@ select results_eq(
      where p.c = 'CONTEO' order by m.numero$$,
   $$values ('por_validar'::text, 1), ('por_validar'::text, 2)$$,
   'Tercera tardanza: memorándum por validar; cuarta: otro memorándum');
+select results_eq(
+  $$select (public.sinot_memorandum_datos(m.id) ->> 'numero_acumulado')::int
+      from public.sinot_memorandums m join t_per p on p.id = m.persona_id
+     where p.c = 'CONTEO' order by m.numero$$,
+  $$values (1), (2)$$,
+  'El acumulado del PDF cuenta hasta ese memorándum, aunque se hayan creado juntos');
 select is(
   (select count(*)::int from public.sinot_mensajes m join t_per p on p.id = m.persona_id
     where p.c = 'CONTEO' and m.tipo = 'memorandum'),
