@@ -28,5 +28,6 @@ Las migraciones de SINOT se renombraron con fecha posterior a la última aplicad
 ## Pendiente
 
 - T09 (mensajes de WhatsApp): la cola y las plantillas ya existen; falta la función `sinot-whatsapp` y el botón con el enlace `wa.me` del modo manual. Se deja para después, por decisión del 12/12.
-- T12 (pantallas): pasar al menú Asistencia de rp-tech-frontend.
+- T12 (pantallas): hechas en rp-tech-frontend, rama `feature/SINOT-S1-correcciones` (menú Asistencia: bandeja, memorándums, historial y configuración). Reemplazan la app aparte de `SEBASTIAN-VISTAS`.
+- El PDF del memorándum (Edge Function `sinot-memorandum-pdf`) no se pudo probar en local: el entorno local no levanta Edge Functions. Probarlo en el proyecto de pruebas.
 - T13 (producción).
