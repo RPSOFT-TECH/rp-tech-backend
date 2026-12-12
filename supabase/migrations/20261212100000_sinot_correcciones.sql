@@ -638,7 +638,8 @@ grant execute on function public.sinot_reprocesar(date) to authenticated;
 -- 8. Memorándum acumulado: con el número como desempate. Antes, los
 --    memorándums creados en la misma transacción (un lote o un
 --    reproceso) se contaban todos y el primero salía como "3".
---    Misma función de 20261211100400, con ese único cambio.
+--    Misma función de 20261211100400, con ese cambio y la lectura
+--    abierta a coordinación (antes solo gerencia).
 -- ---------------------------------------------------------
 create or replace function public.sinot_memorandum_datos(p_memorandum_id uuid)
 returns jsonb
@@ -672,13 +673,15 @@ begin
     return null;
   end if;
 
-  -- Con usuario de la app solo la gerencia de la empresa puede generar
-  -- el PDF; la clave de servicio (sin uid) pasa sin este filtro.
+  -- Con usuario de la app la leen gerencia y coordinación de la empresa
+  -- (coordinación registra la entrega y la explicación). Generar el PDF
+  -- sigue siendo de gerencia: lo comprueban sinot-memorandum-pdf y
+  -- sinot_memorandum_por_imprimir. La clave de servicio (sin uid) pasa.
   if v_uid is not null
      and not (public.es_superadmin()
               or (v_m.empresa_id = public.empresa_actual()
-                  and public.tiene_rol('gerente'))) then
-    raise exception 'Solo el Gerente Técnico genera el PDF del memorándum'
+                  and (public.tiene_rol('gerente') or public.tiene_rol('coordinador')))) then
+    raise exception 'Solo coordinación o gerencia ven el memorándum'
       using errcode = '42501';
   end if;
 

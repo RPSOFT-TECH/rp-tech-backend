@@ -79,6 +79,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
   );
   if (errorSesion || !sesion.user) return json({ error: "Inicia sesión" }, 401);
 
+  // Solo gerencia valida. Coordinación puede leer el memorándum, pero no
+  // generar el PDF (se comprueba antes de subir nada a Storage).
+  const { data: esGerencia, error: errorRol } = await usuario.rpc("sinot_es_gerencia");
+  if (errorRol) return json({ error: "No se pudo comprobar tu rol" }, 500);
+  if (esGerencia !== true) return json({ error: "Solo el Gerente Técnico valida el memorándum" }, 403);
+
   // 2. Datos de la plantilla (RLS y rol se comprueban en la base).
   const { data: datos, error: errorDatos } = await usuario.rpc("sinot_memorandum_datos", {
     p_memorandum_id: memorandumId,
