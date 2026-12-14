@@ -469,3 +469,32 @@ Solo en `simon_vista_programacion`. Lo demás no cambia.
 }
 ```
 
+
+## Cambios de la v1.3 (14 de diciembre de 2026)
+
+### `simon_vista_programacion(p_pantalla, p_fecha, p_fuente)`
+
+- **`p_fuente`**, opcional: `rptech`, `manual` o `ambas`. Manda sobre `simon_configuracion.fuente_servicios`. Sirve para tener dos despliegues de SIMON sobre la misma base: el de la empresa con `manual` y otro de prueba con `rptech`. Sin `p_fuente` todo sigue igual que en v1.2. Otro valor da `22023`. El campo `fuente` de la respuesta dice la que se usó.
+
+  ```js
+  supabase.rpc('simon_vista_programacion', { p_pantalla: 'TV-SALA-01', p_fuente: 'rptech' })
+  ```
+
+- **Próximos.** La lista trae también, **al final** y después de los terminados:
+  - casos de RP-TECH en estado `programado` con visita de un día posterior;
+  - servicios manuales `programado` con fecha posterior o **sin fecha** (por agendar, `"fecha": null`, al final de todo).
+
+  Van ordenados por fecha. No cambian los indicadores ni el `n` de los servicios de hoy. "Servicios de hoy" debe seguir filtrando por `fecha <= hoy`; "Próximos servicios" toma los de fecha posterior y los sin fecha.
+- Un servicio manual **sin técnico** sigue apareciendo siempre en la lista de hoy como `sin_tecnico`, tenga la fecha que tenga (regla de v1.2).
+- **`ubicacion`** de un servicio manual: la ciudad elegida (`ciudad_id`) o, si no tiene, la de la dirección principal del cliente.
+
+### Tablas
+
+| Tabla | Cambio |
+| --- | --- |
+| `simon_servicios_manuales` | `fecha` es opcional (sin fecha = por agendar). Nueva `ciudad_id` (catálogo `ciudades` de la empresa). |
+| `simon_metas` | Ya no es una por mes: puede haber varias en el mismo mes. Nuevas: `titulo` (por defecto "Meta del mes"), `estado` (`iniciado`, `en_progreso`, `finalizado`, `pausado`, `cancelado`; por defecto `iniciado`), `visible` (por defecto `true`), `fecha_limite` e `imagen_url` (solo `https://`). |
+| `simon_configuracion` | Nuevas: `semana_tv_primera` y `semana_tv_segunda` (el **lunes** de la semana Principal y Secundaria de "Puntualidad semanal") y `url_vista_previa` (solo `https://`). |
+| `simon_actividades` | `estado` acepta también `iniciado` y `cancelado`. |
+
+La vista de ranking no está en esta versión: falta acordar cómo se calculan los puntos.
