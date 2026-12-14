@@ -282,9 +282,12 @@ select throws_ok(
 -- ---------------------------------------------------------
 select pg_temp.como('coord-memo@sinot.test');
 
-select throws_ok(
-  $$ select public.sinot_memorandum_datos((select memo_id from m)) $$,
-  '42501', null, 'El Coordinador no genera el PDF del memorándum');
+-- Coordinación ve el memorándum (registra entrega y explicación); generar
+-- el PDF y validarlo siguen siendo de gerencia (prueba siguiente y la Edge
+-- Function sinot-memorandum-pdf).
+select ok(
+  (public.sinot_memorandum_datos((select memo_id from m)) ->> 'numero') is not null,
+  'El Coordinador ve los datos del memorándum');
 
 select throws_ok(
   $$ select public.sinot_memorandum_por_imprimir(
