@@ -179,7 +179,10 @@ select is((select x - 'n' from s where x ->> 'numero_orden' = 'PRG-C2'),
                      'acompanante', null, 'fecha', '2030-03-04', 'hora', '10:00', 'prioridad', 'normal',
                      'estado', 'programado', 'motivo_espera', null,
                      -- v1.2: estos casos se cargan con una dirección que no existe.
-                     'ubicacion', null),
+                     'ubicacion', null)
+  -- v1.4: nivel de prioridad, estado visible y alias del servicio.
+  || jsonb_build_object('prioridad_nivel', 'media', 'estado_codigo', 'programado', 'estado_texto', 'Programado',
+                        'servicio_alias', 'Mant.', 'servicio_nombre', 'Mantenimiento general'),
   'Fila de RP-TECH con los campos del contrato (nombre corto del servicio y del técnico)');
 select is((select x ->> 'atencion' from s where x ->> 'numero_orden' = 'PRG-C4'), 'remoto', 'Atención remota');
 select is((select x ->> 'atencion' from s where x ->> 'numero_orden' = 'PRG-C3'), 'visita', 'Atención en el local del cliente');
