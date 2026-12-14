@@ -498,3 +498,49 @@ Solo en `simon_vista_programacion`. Lo demás no cambia.
 | `simon_actividades` | `estado` acepta también `iniciado` y `cancelado`. |
 
 La vista de ranking no está en esta versión: falta acordar cómo se calculan los puntos.
+
+## Cambios de la v1.4 (14 de diciembre de 2026, Sprint 6)
+
+Todo es agregado: los campos que ya existían siguen igual, así que la pantalla actual no cambia.
+
+### Campos nuevos en cada servicio de `simon_vista_programacion`
+
+| Campo | Valores | Para qué |
+| --- | --- | --- |
+| `prioridad_nivel` | `critica`, `alta`, `media`, `programada` | T04. Mientras los casos usen normal y urgente, urgente es `alta` y normal es `media`. `prioridad` sigue en `normal` o `urgente`: crítica y alta llegan como `urgente`. |
+| `estado_codigo` | `sin_tecnico`, `programado`, `atendiendo`, `espera_repuesto`, `cotizado`, `espera_respuesta`, `terminado`, `en_espera` | T07. `en_espera` queda para otros motivos (por ejemplo "Reprogramación del cliente"). `estado` sigue igual, con `cotizar`. |
+| `estado_texto` | "Sin técnico", "Programado", "Atendiendo", "Espera de repuesto", "Cotizado", "Espera de respuesta", "Terminado", "En espera" | Texto listo para mostrar. |
+| `servicio_alias` | "Diag.", "Mant.", "Capac.", "Perfil.", "Repar.", "Inst.", "Activ." | T07: lo que muestra la TV. |
+| `servicio_nombre` | Nombre completo del catálogo | Lo que muestra la PC. |
+
+Orden de la lista: crítica, alta, media y programada (antes: urgentes primero).
+
+### Indicadores nuevos
+
+`criticas`, `espera_repuesto` y `espera_respuesta`. `urgentes` cuenta crítica y alta.
+
+### Catálogos
+
+- Motivo de espera nuevo: **Respuesta del cliente**, en cada empresa.
+- `tipos_servicio.alias`: alias de cada servicio, editable por el gerente. Los servicios nuevos lo toman solo si su nombre es uno de los conocidos.
+- `simon_servicios_manuales.prioridad` acepta también `critica`, `alta`, `media` y `programada`.
+
+### `simon_comparar_fuentes(p_pantalla, p_fecha)` (T10)
+
+Compara lo que muestra la pantalla manual con lo que muestra la de RP-TECH, el mismo día. Un servicio manual coincide con un caso de RP-TECH cuando el cliente es el mismo; no importan las mayúsculas, las tildes ni los "S.A.C.", "E.I.R.L." o "S.R.L.". Solo la usan superadmin, gerente y coordinador.
+
+```json
+{
+  "fecha": "2026-12-15",
+  "resumen": { "manuales": 4, "rptech": 3, "coinciden": 3, "faltan_en_rptech": 1, "solo_en_rptech": 0, "con_diferencias": 1 },
+  "iguales": false,
+  "faltan_en_rptech": [ { "cliente": "…", "fecha": "2026-12-15", "servicio": "…", "estado_texto": "Sin técnico" } ],
+  "solo_en_rptech":   [],
+  "coinciden": [ { "cliente": "…", "numero_orden": "OS-2026-00025",
+                   "manual": { "fecha": "…", "estado_texto": "Programado" },
+                   "rptech": { "fecha": "…", "estado_texto": "Atendiendo" },
+                   "diferencias": ["estado"] } ]
+}
+```
+
+`iguales` es `true` cuando no falta nada, no sobra nada y no hay diferencias de fecha, estado o técnico.
