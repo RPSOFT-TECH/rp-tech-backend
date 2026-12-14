@@ -1,0 +1,683 @@
+import {
+  CATALOGOS_MOCK,
+  EMPRESA_MOCK_ID,
+  USUARIOS_MOCK,
+  crearEstadoMockInicial,
+} from '@/mocks/sinotMocks';
+import type {
+  AsistenciaNovedad,
+  AsistenciaPersona,
+  BandejaDiaRespuesta,
+  CatalogosSinot,
+  FiltroMemorandum,
+  HistorialPersonaRespuesta,
+  PeriodoConteo,
+  RolUsuario,
+  SinotConfiguracion,
+  SinotEvento,
+  SinotMemorandum,
+  SinotMemorandumDetalle,
+  SinotRegla,
+  TipoNovedad,
+  UsuarioSesion,
+} from '@/types/sinot';
+import {
+  ahoraLimaISO,
+  hoyLimaISO,
+  periodoMesLima,
+  periodoSemanaLima,
+  rangoSemanaLima,
+  siguienteDiaLaboralISO,
+} from '@/utils/fechaLima';
+import { obtenerSupabase } from './supabaseClient';
+
+const BUCKET_DOCUMENTOS = 'sinot-documentos';
+const MAX_BYTES_ARCHIVO = 5 * 1024 * 1024;
+const TIPOS_MIME_PERMITIDOS = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+
+let estadoMock = crearEstadoMockInicial();
+let sesionActualMock: UsuarioSesion = USUARIOS_MOCK[0];
+
+export function usarMocks(): boolean {
+  return import.meta.env.VITE_USAR_MOCKS === 'true';
+}
+
+export function whatsappHabilitado(): boolean {
+  return import.meta.env.VITE_SINOT_WHATSAPP === 'true';
+}
+
+export function reiniciarMocks(): void {
+  estadoMock = crearEstadoMockInicial();
+}
+
+export function validarArchivoDocumento(archivo: File): string | null {
+  if (!TIPOS_MIME_PERMITIDOS.has(archivo.type)) {
+    return 'Formato no permitido. Usa JPG, PNG, WEBP o PDF.';
+  }
+  if (archivo.size > MAX_BYTES_ARCHIVO) {
+    return 'El archivo supera el máximo permitido de 5 MB.';
+  }
+  return null;
+}
+
+function exigirRol(rolesPermitidos: RolUsuario[], accion: string): void {
+  if (!rolesPermitidos.includes(sesionActualMock.rol)) {
+    throw new Error(`Permiso denegado (RLS): tu rol no puede ${accion}.`);
+  }
+}
+
+function registrarEventoMock(
+  tabla: string,
+  registroId: string,
+  accion: string,
+  antes: Record<string, unknown> | null,
+  despues: Record<string, unknown> | null,
+): void {
+  const nuevo: SinotEvento = {
+    id: `ev-${estadoMock.eventos.length + 1}`,
+    empresa_id: sesionActualMock.empresa_id,
+    tabla,
+    registro_id: registroId,
+    accion,
+    antes,
+    despues,
+    usuario_id: sesionActualMock.id,
+    usuario_nombre: sesionActualMock.nombre_completo,
+    creado_en: ahoraLimaISO(),
+  };
+  estadoMock.eventos.unshift(nuevo);
+}
+
+export async function obtenerSesionActual(): Promise<UsuarioSesion> {
+  if (usarMocks()) {
+    return sesionActualMock;
+  }
+  // TODO(backend): leer usuario autenticado desde Supabase Auth + tabla perfiles/usuario_roles/empresas.
+  const sb = obtenerSupabase();
+  const { data, error } = await sb.auth.getUser();
+  if (error || !data.user) {
+    throw new Error('No hay una sesión activa.');
+  }
+  throw new Error('TODO(backend): mapear perfil, rol vigente y empresa desde Supabase.');
+}
+
+export async function listarUsuariosPruebaMock(): Promise<UsuarioSesion[]> {
+  return USUARIOS_MOCK;
+}
+
+export async function cambiarUsuarioMock(usuarioId: string): Promise<UsuarioSesion> {
+  const hallado = USUARIOS_MOCK.find((u) => u.id === usuarioId);
+  if (!hallado) throw new Error('Usuario de prueba no encontrado.');
+  sesionActualMock = hallado;
+  return sesionActualMock;
+}
+
+export async function obtenerCatalogosSinot(): Promise<CatalogosSinot> {
+  if (usarMocks()) {
+    return CATALOGOS_MOCK;
+  }
+  // TODO(backend): consultar tablas/catálogos cerrados de motivos y tipos de novedad de la empresa.
+  throw new Error('TODO(backend): consultar catálogos cerrados SINOT.');
+}
+
+export async function recalcularDia(fecha: string): Promise<void> {
+  if (usarMocks()) {
+    // En mocks el backend simulado ya refleja el recálculo al registrar/borrar novedad o anular.
+    void fecha;
+    return;
+  }
+  // TODO(backend): confirmar si sinot_procesar(fecha, empresa_id) lo dispara trigger de DB o el frontend.
+  const sb = obtenerSupabase();
+  const sesion = await obtenerSesionActual();
+  const { error } = await sb.rpc('sinot_procesar', {
+    p_fecha: fecha,
+    p_empresa_id: sesion.empresa_id,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function obtenerBandejaDia(fecha: string): Promise<BandejaDiaRespuesta> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'ver la Bandeja del día');
+    const tardanzas = estadoMock.tardanzas.filter((t) => t.fecha === fecha);
+    const novedades = estadoMock.novedades.filter((n) => n.fecha === fecha);
+    return {
+      fecha,
+      configuracion: estadoMock.configuracion,
+      tardanzas,
+      novedades,
+      total_tardanzas: tardanzas.filter((t) => t.tramo !== 'a_tiempo' && t.estado !== 'anulada')
+        .length,
+      total_por_decidir: tardanzas.filter((t) => t.estado === 'por_decidir').length,
+    };
+  }
+  // TODO(backend): consultar sinot_configuracion, sinot_tardanzas y asistencia_novedades filtrando por empresa_id y fecha.
+  const sb = obtenerSupabase();
+  const { error } = await sb.from('sinot_tardanzas').select('*').eq('fecha', fecha);
+  if (error) throw new Error(error.message);
+  throw new Error('TODO(backend): completar mapeo de bandeja desde Supabase.');
+}
+
+export async function decidirTardanzaFueraDeHora(input: {
+  tardanzaId: string;
+  decision: 'autorizada' | 'no_autorizada';
+  motivo: string;
+}): Promise<void> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'decidir tardanzas fuera de hora');
+    const tardanza = estadoMock.tardanzas.find((t) => t.id === input.tardanzaId);
+    if (!tardanza) throw new Error('Tardanza no encontrada.');
+    if (tardanza.estado !== 'por_decidir') {
+      throw new Error('Esta marcación ya fue decidida.');
+    }
+    const antes = { estado: tardanza.estado, motivo: tardanza.motivo };
+    tardanza.estado = input.decision;
+    tardanza.motivo = input.motivo;
+    tardanza.decidido_por = sesionActualMock.nombre_completo;
+    tardanza.actualizado_en = ahoraLimaISO();
+    if (input.decision === 'autorizada') {
+      tardanza.tramo = 'muy_grave';
+      const conteoPrevio = estadoMock.tardanzas.filter(
+        (t) =>
+          t.persona_id === tardanza.persona_id &&
+          t.periodo === tardanza.periodo &&
+          t.id !== tardanza.id &&
+          t.estado !== 'anulada' &&
+          t.estado !== 'por_decidir' &&
+          t.tramo !== 'a_tiempo',
+      ).length;
+      tardanza.vez = conteoPrevio + 1;
+      tardanza.accion =
+        tardanza.vez === 1 ? 'aviso' : tardanza.vez === 2 ? 'advertencia' : 'memorandum';
+    } else {
+      tardanza.vez = null;
+      tardanza.accion = 'ninguna';
+    }
+    registrarEventoMock('sinot_tardanzas', tardanza.id, 'decision_fuera_de_hora', antes, {
+      estado: tardanza.estado,
+      motivo: tardanza.motivo,
+    });
+    return;
+  }
+  // TODO(backend): confirmar si la actualización ya dispara sinot_procesar mediante un trigger.
+  const sb = obtenerSupabase();
+  const { error } = await sb
+    .from('sinot_tardanzas')
+    .update({ estado: input.decision, motivo: input.motivo })
+    .eq('id', input.tardanzaId);
+  if (error) throw new Error(error.message);
+  const { data: tardanza, error: lecturaError } = await sb
+    .from('sinot_tardanzas')
+    .select('fecha')
+    .eq('id', input.tardanzaId)
+    .single();
+  if (lecturaError) throw new Error(lecturaError.message);
+  await recalcularDia(tardanza.fecha);
+}
+
+export async function listarPersonasAsistencia(): Promise<AsistenciaPersona[]> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'listar personas de asistencia');
+    return [...estadoMock.personas];
+  }
+  // TODO(backend): consultar asistencia_personas de la empresa.
+  const sb = obtenerSupabase();
+  const { data, error } = await sb.from('asistencia_personas').select('*').order('nombre_completo');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as AsistenciaPersona[];
+}
+
+export async function registrarNovedad(input: {
+  persona_id: string;
+  tipo: TipoNovedad;
+  fecha: string;
+  hora_limite: string | null;
+  motivo: string;
+}): Promise<AsistenciaNovedad> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'registrar novedades');
+    const persona = estadoMock.personas.find((p) => p.id === input.persona_id);
+    if (!persona) throw new Error('Persona no encontrada.');
+    const nueva: AsistenciaNovedad = {
+      id: `nov-${estadoMock.novedades.length + 1}`,
+      empresa_id: EMPRESA_MOCK_ID,
+      persona_id: persona.id,
+      persona_nombre: persona.nombre_completo,
+      tipo: input.tipo,
+      fecha: input.fecha,
+      hora_limite: input.tipo === 'ingreso_cliente' ? input.hora_limite : null,
+      motivo: input.motivo,
+      creado_por: sesionActualMock.nombre_completo,
+      creado_en: ahoraLimaISO(),
+    };
+    estadoMock.novedades.unshift(nueva);
+
+    // Simula el resultado de sinot_procesar tras guardar la novedad
+    const tardanzaDia = estadoMock.tardanzas.find(
+      (t) => t.persona_id === persona.id && t.fecha === input.fecha,
+    );
+    if (tardanzaDia) {
+      if (input.tipo === 'permiso' || input.tipo === 'vacaciones' || input.tipo === 'licencia') {
+        tardanzaDia.estado = 'anulada';
+        tardanzaDia.motivo = input.motivo;
+        tardanzaDia.vez = null;
+        tardanzaDia.accion = 'ninguna';
+      } else if (input.tipo === 'ingreso_cliente' && input.hora_limite) {
+        tardanzaDia.en_cliente = true;
+        tardanzaDia.hora_limite_cliente = input.hora_limite;
+      }
+      tardanzaDia.actualizado_en = ahoraLimaISO();
+    }
+    registrarEventoMock('asistencia_novedades', nueva.id, 'creada', null, {
+      tipo: nueva.tipo,
+      fecha: nueva.fecha,
+      persona_id: nueva.persona_id,
+    });
+    await recalcularDia(input.fecha);
+    return nueva;
+  }
+  // TODO(backend): insertar en asistencia_novedades y llamar recalcularDia(input.fecha).
+  const sb = obtenerSupabase();
+  const { data, error } = await sb.from('asistencia_novedades').insert(input).select('*').single();
+  if (error) throw new Error(error.message);
+  await recalcularDia(input.fecha);
+  return data as AsistenciaNovedad;
+}
+
+export async function listarMemorandums(
+  filtro: FiltroMemorandum = 'todos',
+): Promise<SinotMemorandum[]> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'ver memorándums');
+    const lista = [...estadoMock.memorandums];
+    switch (filtro) {
+      case 'por_validar':
+        return lista.filter((m) => m.estado === 'por_validar');
+      case 'por_imprimir':
+        return lista.filter((m) => m.estado === 'por_imprimir');
+      case 'impresos':
+        return lista.filter((m) => m.estado === 'impreso');
+      case 'por_entregar':
+        return lista.filter((m) => m.estado === 'impreso' && !m.entregado_en);
+      case 'plazo_vencido':
+        return lista.filter((m) => m.estado === 'entregado' && m.plazo_explicacion_vencido);
+      case 'entregados':
+        return lista.filter((m) => m.estado === 'entregado');
+      case 'firme':
+        return lista.filter((m) => m.estado === 'firme');
+      case 'sin_efecto':
+        return lista.filter((m) => m.estado === 'sin_efecto');
+      case 'anulado':
+        return lista.filter((m) => m.estado === 'anulado');
+      default:
+        return lista;
+    }
+  }
+  const sb = obtenerSupabase();
+  let query = sb.from('sinot_memorandums').select('*');
+  switch (filtro) {
+    case 'por_validar':
+      query = query.eq('estado', 'por_validar');
+      break;
+    case 'por_imprimir':
+      query = query.eq('estado', 'por_imprimir');
+      break;
+    case 'impresos':
+      query = query.eq('estado', 'impreso');
+      break;
+    case 'por_entregar':
+      // TODO(backend): confirmar que entregado_en sea el criterio canónico persistido.
+      query = query.eq('estado', 'impreso').is('entregado_en', null);
+      break;
+    case 'plazo_vencido':
+      query = query.eq('estado', 'entregado').eq('plazo_explicacion_vencido', true);
+      break;
+    case 'entregados':
+      query = query.eq('estado', 'entregado');
+      break;
+    case 'firme':
+      query = query.eq('estado', 'firme');
+      break;
+    case 'sin_efecto':
+      query = query.eq('estado', 'sin_efecto');
+      break;
+    case 'anulado':
+      query = query.eq('estado', 'anulado');
+      break;
+    case 'todos':
+      break;
+  }
+  const { data, error } = await query.order('creado_en', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as SinotMemorandum[];
+}
+
+export async function obtenerMemorandumDetalle(id: string): Promise<SinotMemorandumDetalle> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'ver detalle de memorándum');
+    const memorandum = estadoMock.memorandums.find((m) => m.id === id);
+    if (!memorandum) throw new Error('Memorándum no encontrado.');
+    const idsTardanzas = estadoMock.memorandumDetalles[id] ?? [];
+    const tardanzas = estadoMock.tardanzas.filter((t) => idsTardanzas.includes(t.id));
+    const novedades = estadoMock.novedades.filter((n) => n.persona_id === memorandum.persona_id);
+    const eventos = estadoMock.eventos.filter((e) => e.registro_id === id);
+    const firmarSimulado = (ruta: string | null) =>
+      ruta
+        ? ruta.startsWith('blob:') || ruta.startsWith('data:')
+          ? ruta
+          : `https://ejemplo-sinot.invalid/signed/${encodeURIComponent(ruta)}?token=demo`
+        : null;
+    return {
+      memorandum: { ...memorandum },
+      tardanzas,
+      novedades,
+      eventos,
+      pdf_url_firmada: firmarSimulado(memorandum.pdf_ruta),
+      foto_cargo_url_firmada: firmarSimulado(memorandum.foto_cargo_ruta),
+      explicacion_foto_url_firmada: firmarSimulado(memorandum.explicacion_foto_ruta),
+    };
+  }
+  // TODO(backend): consultar sinot_memorandums, sinot_memorandum_detalle, sinot_eventos y crear URLs firmadas con createSignedUrl en bucket sinot-documentos.
+  throw new Error('TODO(backend): implementar detalle de memorándum y URLs firmadas.');
+}
+
+export async function validarMemorandum(id: string): Promise<SinotMemorandum> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente'], 'validar memorándums');
+    const mem = estadoMock.memorandums.find((m) => m.id === id);
+    if (!mem) throw new Error('Memorándum no encontrado.');
+    if (mem.estado !== 'por_validar')
+      throw new Error('Solo se pueden validar memorándums Por validar.');
+    const antes = { estado: mem.estado };
+    mem.estado = 'por_imprimir';
+    mem.validado_por = sesionActualMock.nombre_completo;
+    mem.validado_en = ahoraLimaISO();
+    mem.pdf_ruta = `${BUCKET_DOCUMENTOS}/demo/${mem.numero}.pdf`;
+    mem.pdf_sha256 = 'sha256-demo-generado-por-backend';
+    mem.actualizado_en = ahoraLimaISO();
+    registrarEventoMock('sinot_memorandums', mem.id, 'validado', antes, {
+      estado: mem.estado,
+      pdf_ruta: mem.pdf_ruta,
+    });
+    return { ...mem };
+  }
+  // TODO(backend): RPC de validación que cambia a por_imprimir y genera el PDF en bucket sinot-documentos.
+  throw new Error('TODO(backend): RPC validar memorándum.');
+}
+
+export async function anularMemorandum(id: string, motivo: string): Promise<SinotMemorandum> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente'], 'anular memorándums');
+    const mem = estadoMock.memorandums.find((m) => m.id === id);
+    if (!mem) throw new Error('Memorándum no encontrado.');
+    if (mem.estado !== 'por_validar' && mem.estado !== 'por_imprimir') {
+      throw new Error('Solo se puede anular un memorándum antes de imprimir.');
+    }
+    const antes = { estado: mem.estado };
+    mem.estado = 'anulado';
+    mem.motivo_anulacion = motivo;
+    mem.resultado_por = sesionActualMock.nombre_completo;
+    mem.resultado_en = ahoraLimaISO();
+    mem.actualizado_en = ahoraLimaISO();
+    const ids = estadoMock.memorandumDetalles[id] ?? [];
+    const fechasARecalcular = new Set<string>();
+    for (const t of estadoMock.tardanzas) {
+      if (ids.includes(t.id)) {
+        t.estado = 'anulada';
+        t.motivo = motivo;
+        fechasARecalcular.add(t.fecha);
+      }
+    }
+    registrarEventoMock('sinot_memorandums', mem.id, 'anulado', antes, {
+      estado: mem.estado,
+      motivo_anulacion: motivo,
+    });
+    for (const fecha of fechasARecalcular) await recalcularDia(fecha);
+    return { ...mem };
+  }
+  // TODO(backend): RPC anular memorándum antes de imprimir + recalcular conteo.
+  throw new Error('TODO(backend): RPC anular memorándum.');
+}
+
+export async function marcarImpresoMemorandum(
+  id: string,
+  fechaHora: string,
+): Promise<SinotMemorandum> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'marcar memorándums como impresos');
+    const mem = estadoMock.memorandums.find((m) => m.id === id);
+    if (!mem) throw new Error('Memorándum no encontrado.');
+    if (mem.estado !== 'por_imprimir') {
+      throw new Error('Solo se pueden imprimir memorándums validados (Por imprimir).');
+    }
+    const antes = { estado: mem.estado };
+    mem.estado = 'impreso';
+    mem.impreso_en = fechaHora || ahoraLimaISO();
+    mem.actualizado_en = ahoraLimaISO();
+    registrarEventoMock('sinot_memorandums', mem.id, 'impreso', antes, {
+      estado: mem.estado,
+      impreso_en: mem.impreso_en,
+    });
+    return { ...mem };
+  }
+  // TODO(backend): actualizar sinot_memorandums a estado impreso con impreso_en.
+  throw new Error('TODO(backend): marcar impreso.');
+}
+
+async function subirArchivoSimulado(archivo: File, prefijo: string): Promise<string> {
+  const error = validarArchivoDocumento(archivo);
+  if (error) throw new Error(error);
+  if (usarMocks()) {
+    return `${BUCKET_DOCUMENTOS}/demo/${prefijo}-${Date.now()}-${archivo.name}`;
+  }
+  // TODO(backend): subir al bucket privado sinot-documentos sin hacerlo público y devolver ruta.
+  const sb = obtenerSupabase();
+  const ruta = `${prefijo}/${Date.now()}-${archivo.name}`;
+  const { error: uploadErr } = await sb.storage.from(BUCKET_DOCUMENTOS).upload(ruta, archivo);
+  if (uploadErr) throw new Error(uploadErr.message);
+  return ruta;
+}
+
+export async function registrarEntregaMemorandum(input: {
+  id: string;
+  entregado_en: string;
+  se_nego_a_firmar: boolean;
+  testigo: string | null;
+  foto_cargo?: File | null;
+  explicacion: string | null;
+  explicacion_foto?: File | null;
+}): Promise<SinotMemorandum> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'registrar la entrega');
+    const mem = estadoMock.memorandums.find((m) => m.id === input.id);
+    if (!mem) throw new Error('Memorándum no encontrado.');
+    if (mem.estado !== 'impreso') {
+      throw new Error('Solo se puede entregar un memorándum que ya fue impreso.');
+    }
+    if (input.se_nego_a_firmar && !input.testigo?.trim()) {
+      throw new Error('Si el trabajador se negó a firmar, debes indicar un testigo.');
+    }
+    if (!input.se_nego_a_firmar && !input.foto_cargo) {
+      throw new Error('Adjunta la foto del cargo firmado o marca "Se negó a firmar".');
+    }
+    const fotoCargoRuta = input.foto_cargo
+      ? await subirArchivoSimulado(input.foto_cargo, `cargo-${mem.numero}`)
+      : null;
+    const explicacionFotoRuta = input.explicacion_foto
+      ? await subirArchivoSimulado(input.explicacion_foto, `explicacion-${mem.numero}`)
+      : null;
+
+    const antes = { estado: mem.estado };
+    mem.estado = 'entregado';
+    mem.entregado_en = input.entregado_en || ahoraLimaISO();
+    mem.se_nego_a_firmar = input.se_nego_a_firmar;
+    mem.testigo = input.se_nego_a_firmar ? input.testigo?.trim() || null : null;
+    mem.foto_cargo_ruta = fotoCargoRuta;
+    mem.explicacion = input.explicacion?.trim() || null;
+    mem.explicacion_foto_ruta = explicacionFotoRuta;
+    const fechaBase = mem.entregado_en.slice(0, 10);
+    mem.plazo_explicacion_hasta = `${siguienteDiaLaboralISO(fechaBase)}T18:00:00-05:00`;
+    mem.plazo_explicacion_vencido = false;
+    mem.actualizado_en = ahoraLimaISO();
+    registrarEventoMock('sinot_memorandums', mem.id, 'entregado', antes, {
+      estado: mem.estado,
+      se_nego_a_firmar: mem.se_nego_a_firmar,
+      testigo: mem.testigo,
+    });
+    return { ...mem };
+  }
+  // TODO(backend): subir archivo(s) a sinot-documentos y actualizar sinot_memorandums a entregado.
+  throw new Error('TODO(backend): registrar entrega en Supabase.');
+}
+
+export async function registrarExplicacionMemorandum(input: {
+  id: string;
+  explicacion: string | null;
+  explicacion_foto?: File | null;
+}): Promise<SinotMemorandum> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'registrar explicación');
+    const mem = estadoMock.memorandums.find((m) => m.id === input.id);
+    if (!mem) throw new Error('Memorándum no encontrado.');
+    if (mem.estado !== 'entregado') {
+      throw new Error('La explicación solo se registra cuando el memorándum fue entregado.');
+    }
+    if (!input.explicacion?.trim() && !input.explicacion_foto) {
+      throw new Error('Ingresa la explicación en texto o adjunta una foto.');
+    }
+    const ruta = input.explicacion_foto
+      ? await subirArchivoSimulado(input.explicacion_foto, `explicacion-${mem.numero}`)
+      : mem.explicacion_foto_ruta;
+    mem.explicacion = input.explicacion?.trim() || mem.explicacion;
+    mem.explicacion_foto_ruta = ruta;
+    mem.actualizado_en = ahoraLimaISO();
+    registrarEventoMock('sinot_memorandums', mem.id, 'explicacion_registrada', null, {
+      explicacion: mem.explicacion,
+    });
+    return { ...mem };
+  }
+  // TODO(backend): guardar explicación de descargo en sinot_memorandums.
+  throw new Error('TODO(backend): registrar explicación.');
+}
+
+export async function cerrarMemorandum(
+  id: string,
+  resultado: 'firme' | 'sin_efecto',
+): Promise<SinotMemorandum> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente'], 'cerrar memorándums (Firme o Sin efecto)');
+    const mem = estadoMock.memorandums.find((m) => m.id === id);
+    if (!mem) throw new Error('Memorándum no encontrado.');
+    if (mem.estado !== 'entregado') {
+      throw new Error('Solo se puede cerrar un memorándum que ya fue entregado.');
+    }
+    if (!mem.explicacion?.trim() && !mem.explicacion_foto_ruta && !mem.plazo_explicacion_vencido) {
+      throw new Error('Registra la explicación o espera a que venza el plazo antes de cerrar.');
+    }
+    const antes = { estado: mem.estado };
+    mem.estado = resultado;
+    mem.resultado_por = sesionActualMock.nombre_completo;
+    mem.resultado_en = ahoraLimaISO();
+    mem.actualizado_en = ahoraLimaISO();
+    if (resultado === 'sin_efecto') {
+      mem.numero_acumulado = 0;
+    }
+    registrarEventoMock('sinot_memorandums', mem.id, 'cierre', antes, {
+      estado: mem.estado,
+      resultado_por: mem.resultado_por,
+    });
+    return { ...mem };
+  }
+  // TODO(backend): RPC cierre de memorándum (Firme / Sin efecto, recalculando art. 28 si es Sin efecto).
+  throw new Error('TODO(backend): cerrar memorándum.');
+}
+
+export async function obtenerHistorialPersona(
+  personaId: string,
+): Promise<HistorialPersonaRespuesta> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'ver historial por persona');
+    const persona = estadoMock.personas.find((p) => p.id === personaId);
+    if (!persona) throw new Error('Persona no encontrada.');
+    const hoy = hoyLimaISO();
+    const periodoConfigurado = estadoMock.configuracion.periodo_conteo;
+    const rango = periodoConfigurado === 'semana' ? rangoSemanaLima(hoy) : null;
+    const periodo = periodoConfigurado === 'semana' ? periodoSemanaLima(hoy) : periodoMesLima(hoy);
+    const perteneceAlPeriodo = (fecha: string) =>
+      rango ? fecha >= rango.inicio && fecha <= rango.fin : fecha.startsWith(periodo);
+    const tardanzas = estadoMock.tardanzas
+      .filter((t) => t.persona_id === personaId)
+      .sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const memorandums = estadoMock.memorandums.filter((m) => m.persona_id === personaId);
+    const idsRelacionados = new Set<string>([
+      ...tardanzas.map((t) => t.id),
+      ...memorandums.map((m) => m.id),
+    ]);
+    const eventos = estadoMock.eventos.filter((e) => idsRelacionados.has(e.registro_id));
+    const conteoPeriodo = tardanzas.filter(
+      (t) =>
+        perteneceAlPeriodo(t.fecha) &&
+        t.tramo !== 'a_tiempo' &&
+        t.estado !== 'anulada' &&
+        t.estado !== 'por_decidir' &&
+        t.estado !== 'no_autorizada',
+    ).length;
+    return {
+      persona,
+      periodo_actual: periodo,
+      conteo_periodo: conteoPeriodo,
+      tardanzas,
+      memorandums,
+      eventos,
+    };
+  }
+  // TODO(backend): consultar sinot_tardanzas, sinot_memorandums y sinot_eventos filtrando por persona_id y empresa_id.
+  throw new Error('TODO(backend): consultar historial por persona.');
+}
+
+export async function obtenerConfiguracionSinot(): Promise<{
+  configuracion: SinotConfiguracion;
+  reglas: SinotRegla[];
+}> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente'], 'acceder a Configuración');
+    return {
+      configuracion: { ...estadoMock.configuracion, tramos: [...estadoMock.configuracion.tramos] },
+      reglas: estadoMock.reglas.map((r) => ({ ...r })),
+    };
+  }
+  // TODO(backend): consultar sinot_configuracion y sinot_reglas (+ límites de tramos del núcleo).
+  throw new Error('TODO(backend): consultar configuración SINOT.');
+}
+
+export async function guardarConfiguracionSinot(input: {
+  periodo_conteo: PeriodoConteo;
+  formato_numeracion: string;
+  reglas: Pick<SinotRegla, 'id' | 'vez' | 'accion'>[];
+}): Promise<void> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente'], 'guardar Configuración');
+    const antes = {
+      periodo_conteo: estadoMock.configuracion.periodo_conteo,
+      formato_numeracion: estadoMock.configuracion.formato_numeracion,
+    };
+    estadoMock.configuracion.periodo_conteo = input.periodo_conteo;
+    estadoMock.configuracion.formato_numeracion = input.formato_numeracion.trim();
+    estadoMock.configuracion.actualizado_en = ahoraLimaISO();
+    for (const r of input.reglas) {
+      const target = estadoMock.reglas.find((item) => item.id === r.id);
+      if (target) {
+        target.accion = r.accion;
+        target.dias_descuento = 0; // Fuera del sprint: siempre 0
+        target.actualizado_en = ahoraLimaISO();
+      }
+    }
+    registrarEventoMock('sinot_configuracion', estadoMock.configuracion.id, 'actualizada', antes, {
+      periodo_conteo: input.periodo_conteo,
+      formato_numeracion: input.formato_numeracion,
+    });
+    return;
+  }
+  // TODO(backend): actualizar sinot_configuracion y sinot_reglas en Supabase.
+  throw new Error('TODO(backend): guardar configuración SINOT.');
+}
