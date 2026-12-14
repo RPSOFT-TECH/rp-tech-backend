@@ -1,6 +1,15 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { CalendarCheck2, FileText, History, Menu, Settings, UserCheck, X } from 'lucide-react';
+import {
+  CalendarCheck2,
+  FileText,
+  History,
+  LogOut,
+  Menu,
+  Settings,
+  UserCheck,
+  X,
+} from 'lucide-react';
 import { useSesion } from '@/contexts/useSesion';
 import { ROLES_ASISTENCIA, ROLES_GERENCIA, tienePermisoRol } from './permisos';
 import { usarMocks } from '@/services/sinotService';
@@ -38,7 +47,7 @@ const NAV_ITEMS = [
 ];
 
 export function LayoutPrincipal() {
-  const { usuario, usuariosPrueba, seleccionarUsuarioMock } = useSesion();
+  const { usuario, usuariosPrueba, seleccionarUsuarioMock, cerrarSesion } = useSesion();
   const [menuAbierto, setMenuAbierto] = useState(false);
 
   const visibleAsistencia = usuario ? tienePermisoRol(usuario.rol, ROLES_ASISTENCIA) : false;
@@ -97,6 +106,17 @@ export function LayoutPrincipal() {
                 <span className="font-semibold">{usuario.nombre_completo}</span>
                 <span className="text-slate-500">({usuario.rol})</span>
               </div>
+            )}
+            {usuario && !usarMocks() && (
+              <button
+                type="button"
+                onClick={() => void cerrarSesion()}
+                className={`${botonSecundario} min-h-9 px-2.5 py-1.5`}
+              >
+                <LogOut className="size-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Cerrar sesión</span>
+                <span className="sr-only sm:hidden">Cerrar sesión</span>
+              </button>
             )}
           </div>
         </div>

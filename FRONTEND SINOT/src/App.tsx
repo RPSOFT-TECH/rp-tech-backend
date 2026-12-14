@@ -6,6 +6,9 @@ import { HistorialPage } from '@/pages/HistorialPage';
 import { MemorandumsPage } from '@/pages/MemorandumsPage';
 import { GuardAsistencia } from '@/components/layout/GuardAsistencia';
 import { LayoutPrincipal } from '@/components/layout/LayoutPrincipal';
+import { InicioSesionPage } from '@/pages/InicioSesionPage';
+import { useSesion } from '@/contexts/useSesion';
+import { VistaCargando, VistaError } from '@/components/ui/EstadoVista';
 
 function SinAccesoPage() {
   const location = useLocation();
@@ -65,10 +68,18 @@ function RutasAsistencia() {
   );
 }
 
+function AplicacionSesion() {
+  const { usuario, cargando, error, recargar } = useSesion();
+  if (cargando) return <VistaCargando mensaje="Verificando sesión..." />;
+  if (error) return <VistaError mensaje={error} onReintentar={() => void recargar()} />;
+  if (!usuario) return <InicioSesionPage />;
+  return <RutasAsistencia />;
+}
+
 export function App() {
   return (
     <BrowserRouter>
-      <RutasAsistencia />
+      <AplicacionSesion />
     </BrowserRouter>
   );
 }

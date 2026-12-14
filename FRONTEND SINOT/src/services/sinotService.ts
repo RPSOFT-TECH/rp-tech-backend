@@ -29,11 +29,40 @@ import {
   rangoSemanaLima,
   siguienteDiaLaboralISO,
 } from '@/utils/fechaLima';
+import { z } from 'zod';
 import { obtenerSupabase } from './supabaseClient';
 
 const BUCKET_DOCUMENTOS = 'sinot-documentos';
 const MAX_BYTES_ARCHIVO = 5 * 1024 * 1024;
 const TIPOS_MIME_PERMITIDOS = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+const PerfilSesionSchema = z.object({
+  id: z.string().uuid(),
+  empresa_id: z.string().uuid(),
+  nombre_completo: z.string().min(1),
+  email: z.string().email(),
+  activo: z.boolean(),
+});
+const RolSesionSchema = z.object({
+  codigo: z.enum([
+    'superadmin',
+    'gerente',
+    'coordinador',
+    'tecnico',
+    'consulta',
+    'ventas',
+    'pantalla',
+  ]),
+  activo: z.boolean(),
+});
+const AsignacionRolSesionSchema = z.object({
+  desde: z.string(),
+  hasta: z.string().nullable(),
+  roles: z.union([RolSesionSchema, z.array(RolSesionSchema)]),
+});
+const EmpresaSesionSchema = z.object({
+  nombre: z.string().min(1),
+  activo: z.boolean(),
+});
 
 let estadoMock = crearEstadoMockInicial();
 let sesionActualMock: UsuarioSesion = USUARIOS_MOCK[0];
@@ -92,13 +121,139 @@ export async function obtenerSesionActual(): Promise<UsuarioSesion> {
   if (usarMocks()) {
     return sesionActualMock;
   }
-  // TODO(backend): leer usuario autenticado desde Supabase Auth + tabla perfiles/usuario_roles/empresas.
   const sb = obtenerSupabase();
   const { data, error } = await sb.auth.getUser();
   if (error || !data.user) {
     throw new Error('No hay una sesión activa.');
   }
-  throw new Error('TODO(backend): mapear perfil, rol vigente y empresa desde Supabase.');
+  return cargarPerfilSesion(data.user.id);
+}
+
+function traducirErrorAuth(codigo: string | undefined, mensaje: string): string {
+  if (codigo === 'invalid_credentials') return 'Correo o contraseña incorrectos.';
+  if (codigo === 'email_not_confirmed') return 'Confirma tu correo antes de iniciar sesión.';
+  if (codigo === 'user_banned') return 'La cuenta está deshabilitada. Contacta al administrador.';
+  if (/fetch|network/i.test(mensaje)) {
+    return 'No se pudo conectar con Supabase. Revisa la URL y la configuración del proyecto.';
+  }
+  return 'No se pudo iniciar sesión. Verifica tus datos y vuelve a intentar.';
+}
+
+async function cargarPerfilSesion(usuarioId: string): Promise<UsuarioSesion> {
+  const sb = obtenerSupabase();
+  const { data: perfilData, error: perfilError } = await sb
+    .from('perfiles')
+    .select('id, empresa_id, nombre_completo, email, activo')
+    .eq('id', usuarioId)
+    .maybeSingle();
+
+  if (perfilError) {
+    if (perfilError.code === '42501') {
+      throw new Error(
+        'Tu cuenta no tiene permiso para consultar su perfil. Revisa el rol y las políticas de acceso.',
+      );
+    }
+    throw new Error(`No se pudo consultar el perfil: ${perfilError.message}`);
+  }
+  const perfilResultado = PerfilSesionSchema.safeParse(perfilData);
+  if (!perfilResultado.success) {
+    throw new Error('No se encontró un perfil válido para esta cuenta.');
+  }
+  const perfil = perfilResultado.data;
+  if (!perfil.activo) throw new Error('Tu perfil está deshabilitado. Contacta al administrador.');
+
+  const { data: rolesData, error: rolesError } = await sb
+    .from('usuario_roles')
+    .select('desde, hasta, roles!inner(codigo, activo)')
+    .eq('perfil_id', usuarioId)
+    .eq('empresa_id', perfil.empresa_id);
+
+  if (rolesError) {
+    if (rolesError.code === '42501') {
+      throw new Error(
+        'Tu cuenta no puede consultar sus roles vigentes. Revisa las políticas de acceso.',
+      );
+    }
+    throw new Error(`No se pudieron consultar tus roles: ${rolesError.message}`);
+  }
+  const rolesResultado = z.array(AsignacionRolSesionSchema).safeParse(rolesData);
+  if (!rolesResultado.success) {
+    throw new Error('La asignación de rol recibida no tiene un formato válido.');
+  }
+
+  const hoy = hoyLimaISO();
+  const rolesVigentes = rolesResultado.data.flatMap((asignacion) => {
+    const rol = Array.isArray(asignacion.roles) ? asignacion.roles[0] : asignacion.roles;
+    if (
+      !rol?.activo ||
+      asignacion.desde > hoy ||
+      (asignacion.hasta !== null && asignacion.hasta < hoy)
+    ) {
+      return [];
+    }
+    return [rol.codigo];
+  });
+  if (rolesVigentes.length === 0) {
+    throw new Error('Tu cuenta no tiene un rol activo asignado en esta empresa.');
+  }
+  if (rolesVigentes.length > 1) {
+    throw new Error(
+      'Tu cuenta tiene varios roles vigentes. Un administrador debe dejar una asignación activa para este módulo.',
+    );
+  }
+
+  const { data: empresaData, error: empresaError } = await sb
+    .from('empresas')
+    .select('nombre, activo')
+    .eq('id', perfil.empresa_id)
+    .maybeSingle();
+  if (empresaError) {
+    throw new Error(`No se pudo consultar la empresa del perfil: ${empresaError.message}`);
+  }
+  const empresaResultado = EmpresaSesionSchema.safeParse(empresaData);
+  if (!empresaResultado.success || !empresaResultado.data.activo) {
+    throw new Error('La empresa asociada a esta cuenta no existe o está deshabilitada.');
+  }
+
+  return {
+    id: perfil.id,
+    nombre_completo: perfil.nombre_completo,
+    email: perfil.email,
+    rol: rolesVigentes[0],
+    empresa_id: perfil.empresa_id,
+    empresa_nombre: empresaResultado.data.nombre,
+  };
+}
+
+export async function iniciarSesionSupabase(
+  email: string,
+  password: string,
+): Promise<UsuarioSesion> {
+  if (usarMocks())
+    throw new Error('El inicio de sesión por contraseña no está disponible en modo demostración.');
+  const sb = obtenerSupabase();
+  const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+  if (error || !data.user) {
+    throw new Error(traducirErrorAuth(error?.code, error?.message ?? ''));
+  }
+  try {
+    return await cargarPerfilSesion(data.user.id);
+  } catch (e) {
+    const motivo = e instanceof Error ? e.message : 'No se pudo validar el perfil y el rol.';
+    const { error: cerrarError } = await sb.auth.signOut();
+    if (cerrarError) {
+      throw new Error(
+        `${motivo} Además, no se pudo cerrar la sesión incompleta: ${cerrarError.message}`,
+      );
+    }
+    throw new Error(motivo);
+  }
+}
+
+export async function cerrarSesionSupabase(): Promise<void> {
+  if (usarMocks()) return;
+  const { error } = await obtenerSupabase().auth.signOut();
+  if (error) throw new Error(`No se pudo cerrar la sesión: ${error.message}`);
 }
 
 export async function listarUsuariosPruebaMock(): Promise<UsuarioSesion[]> {
