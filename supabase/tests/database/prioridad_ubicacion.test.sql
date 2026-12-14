@@ -89,11 +89,12 @@ select is((select count(*)::int from public.ciudades c join public.empresas e on
            where e.nombre = 'Empresa Ciudades Prueba' and c.nombre = 'Lima'), 1, '16. Una empresa nueva nace con Lima');
 
 select pg_temp.como('gerente@rptech.test');
-insert into public.ciudades (nombre) values ('Ica');
-select is((select count(*)::int from public.ciudades where nombre = 'Ica' and empresa_id = (select rp from d) and not pide_distrito), 1,
-  '17. El gerente amplía el catálogo con Ica');
+-- S6-T03: Ica ya viene en la lista de provincias; el gerente amplía con otra ciudad.
+insert into public.ciudades (nombre) values ('Leticia');
+select is((select count(*)::int from public.ciudades where nombre = 'Leticia' and empresa_id = (select rp from d) and not pide_distrito), 1,
+  '17. El gerente amplía el catálogo con otra ciudad');
 select pg_temp.como('coordinador@rptech.test');
-select throws_ok($$ insert into public.ciudades (nombre) values ('Arequipa') $$, '42501', null, '18. El coordinador no amplía el catálogo');
+select throws_ok($$ insert into public.ciudades (nombre) values ('Quito') $$, '42501', null, '18. El coordinador no amplía el catálogo');
 
 -- Direcciones nuevas (las crea el coordinador, como hoy).
 create temp table cl on commit drop as select id from public.clientes where empresa_id = (select rp from d) order by razon_social limit 1;
