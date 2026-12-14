@@ -1,0 +1,4 @@
+﻿# Dependencias opcionales.
+# El envío y la lectura SQLite funcionan SOLO con Python 3.10+ (stdlib).
+# Instala esto únicamente si vas a usar conexión ODBC (SQL Server/PostgreSQL):
+pyodbc>=5.0.0
