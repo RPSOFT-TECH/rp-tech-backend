@@ -61,6 +61,25 @@ describe('Módulo Asistencia', () => {
     expect(await screen.findAllByText('Autorizado')).not.toHaveLength(0);
   });
 
+  it('ofrece los tipos de novedad aceptados y solicita la hora de llegada en cliente', async () => {
+    const user = userEvent.setup();
+    await renderAs('u-coordinador', <BandejaDiaPage />);
+    await user.click(await screen.findByRole('button', { name: 'Registrar novedad' }));
+
+    const tipo = screen.getByLabelText('Tipo');
+    expect(
+      within(tipo)
+        .getAllByRole('option')
+        .map((opcion) => (opcion as HTMLOptionElement).value)
+        .sort(),
+    ).toEqual(
+      ['falta', 'permiso', 'vacaciones', 'licencia', 'feriado', 'ingreso_en_cliente'].sort(),
+    );
+
+    expect(screen.getByLabelText('Hora de llegada al cliente')).toBeRequired();
+    expect(screen.getByLabelText('Hora límite del cliente (opcional)')).not.toBeRequired();
+  });
+
   it('incluye 15 personas con tardanza o por decidir en los datos del día', async () => {
     await cambiarUsuarioMock('u-coordinador');
     const bandeja = await obtenerBandejaDia(hoyLimaISO());

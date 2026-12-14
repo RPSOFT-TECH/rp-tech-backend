@@ -39,8 +39,9 @@ export function BandejaDiaPage() {
   const [motivoDecision, setMotivoDecision] = useState('');
   const [novedadAbierta, setNovedadAbierta] = useState(false);
   const [personaId, setPersonaId] = useState('');
-  const [tipo, setTipo] = useState<TipoNovedad>('ingreso_cliente');
+  const [tipo, setTipo] = useState<TipoNovedad>('ingreso_en_cliente');
   const [fechaNovedad, setFechaNovedad] = useState(hoyLimaISO());
+  const [horaLlegada, setHoraLlegada] = useState('08:30');
   const [horaLimite, setHoraLimite] = useState('09:30');
   const [motivoNovedad, setMotivoNovedad] = useState('');
 
@@ -127,7 +128,8 @@ export function BandejaDiaPage() {
         persona_id: personaId,
         tipo,
         fecha: fechaNovedad,
-        hora_limite: tipo === 'ingreso_cliente' ? horaLimite : null,
+        hora_llegada: tipo === 'ingreso_en_cliente' ? horaLlegada : null,
+        hora_limite: tipo === 'ingreso_en_cliente' ? horaLimite : null,
         motivo,
       });
       setNovedadAbierta(false);
@@ -394,7 +396,7 @@ export function BandejaDiaPage() {
                 {!personas.length && <option value="">No hay personas disponibles</option>}
                 {personas.map((persona) => (
                   <option key={persona.id} value={persona.id}>
-                    {persona.nombre_completo}
+                    {persona.nombre_mostrar}
                   </option>
                 ))}
               </select>
@@ -433,15 +435,29 @@ export function BandejaDiaPage() {
                 className={campo}
               />
             </div>
-            {tipoSeleccionado?.requiere_hora_limite && (
+            {tipoSeleccionado?.requiere_hora_llegada && (
+              <div>
+                <label htmlFor="hora-llegada" className="mb-1 block text-sm font-semibold">
+                  Hora de llegada al cliente
+                </label>
+                <input
+                  id="hora-llegada"
+                  type="time"
+                  required
+                  value={horaLlegada}
+                  onChange={(e) => setHoraLlegada(e.target.value)}
+                  className={campo}
+                />
+              </div>
+            )}
+            {tipo === 'ingreso_en_cliente' && (
               <div>
                 <label htmlFor="hora-limite" className="mb-1 block text-sm font-semibold">
-                  Hora límite del cliente
+                  Hora límite del cliente (opcional)
                 </label>
                 <input
                   id="hora-limite"
                   type="time"
-                  required
                   value={horaLimite}
                   onChange={(e) => setHoraLimite(e.target.value)}
                   className={campo}

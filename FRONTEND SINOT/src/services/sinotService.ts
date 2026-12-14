@@ -271,8 +271,47 @@ export async function obtenerCatalogosSinot(): Promise<CatalogosSinot> {
   if (usarMocks()) {
     return CATALOGOS_MOCK;
   }
-  // TODO(backend): consultar tablas/catálogos cerrados de motivos y tipos de novedad de la empresa.
-  throw new Error('TODO(backend): consultar catálogos cerrados SINOT.');
+  const sb = obtenerSupabase();
+  const sesion = await obtenerSesionActual();
+  const { data, error } = await sb
+    .from('sinot_motivos')
+    .select('id, tipo, nombre, orden')
+    .eq('empresa_id', sesion.empresa_id)
+    .eq('activo', true)
+    .order('orden')
+    .order('nombre');
+  if (error) throw new Error(error.message);
+
+  const opciones = (data ?? []).map(({ id, tipo, nombre }) => ({
+    id,
+    tipo,
+    etiqueta: nombre,
+  }));
+  const tipos_novedad: CatalogosSinot['tipos_novedad'] = [
+    { id: 'falta', etiqueta: 'Falta', requiere_hora_llegada: false },
+    { id: 'permiso', etiqueta: 'Permiso', requiere_hora_llegada: false },
+    { id: 'vacaciones', etiqueta: 'Vacaciones', requiere_hora_llegada: false },
+    { id: 'licencia', etiqueta: 'Licencia', requiere_hora_llegada: false },
+    { id: 'feriado', etiqueta: 'Feriado', requiere_hora_llegada: false },
+    {
+      id: 'ingreso_en_cliente',
+      etiqueta: 'Ingreso en cliente',
+      requiere_hora_llegada: true,
+    },
+  ];
+
+  return {
+    motivos_decision: opciones
+      .filter((opcion) => opcion.tipo === 'decision')
+      .map(({ id, etiqueta }) => ({ id, etiqueta })),
+    motivos_novedad: opciones
+      .filter((opcion) => opcion.tipo === 'novedad')
+      .map(({ id, etiqueta }) => ({ id, etiqueta })),
+    motivos_anulacion: opciones
+      .filter((opcion) => opcion.tipo === 'anulacion')
+      .map(({ id, etiqueta }) => ({ id, etiqueta })),
+    tipos_novedad,
+  };
 }
 
 export async function recalcularDia(fecha: string): Promise<void> {
@@ -283,11 +322,7 @@ export async function recalcularDia(fecha: string): Promise<void> {
   }
   // TODO(backend): confirmar si sinot_procesar(fecha, empresa_id) lo dispara trigger de DB o el frontend.
   const sb = obtenerSupabase();
-  const sesion = await obtenerSesionActual();
-  const { error } = await sb.rpc('sinot_procesar', {
-    p_fecha: fecha,
-    p_empresa_id: sesion.empresa_id,
-  });
+  const { error } = await sb.rpc('sinot_reprocesar', { p_fecha: fecha });
   if (error) throw new Error(error.message);
 }
 
@@ -375,17 +410,22 @@ export async function listarPersonasAsistencia(): Promise<AsistenciaPersona[]> {
     exigirRol(['superadmin', 'gerente', 'coordinador'], 'listar personas de asistencia');
     return [...estadoMock.personas];
   }
-  // TODO(backend): consultar asistencia_personas de la empresa.
   const sb = obtenerSupabase();
-  const { data, error } = await sb.from('asistencia_personas').select('*').order('nombre_completo');
+  const sesion = await obtenerSesionActual();
+  const { data, error } = await sb
+    .from('asistencia_personas')
+    .select('id, empresa_id, nombre_mostrar, cargo, area, aplica_reglamento')
+    .eq('empresa_id', sesion.empresa_id)
+    .order('nombre_mostrar');
   if (error) throw new Error(error.message);
-  return (data ?? []) as AsistenciaPersona[];
+  return data ?? [];
 }
 
 export async function registrarNovedad(input: {
   persona_id: string;
   tipo: TipoNovedad;
   fecha: string;
+  hora_llegada: string | null;
   hora_limite: string | null;
   motivo: string;
 }): Promise<AsistenciaNovedad> {
@@ -397,10 +437,11 @@ export async function registrarNovedad(input: {
       id: `nov-${estadoMock.novedades.length + 1}`,
       empresa_id: EMPRESA_MOCK_ID,
       persona_id: persona.id,
-      persona_nombre: persona.nombre_completo,
+      persona_nombre: persona.nombre_mostrar,
       tipo: input.tipo,
       fecha: input.fecha,
-      hora_limite: input.tipo === 'ingreso_cliente' ? input.hora_limite : null,
+      hora_llegada: input.tipo === 'ingreso_en_cliente' ? input.hora_llegada : null,
+      hora_limite: input.tipo === 'ingreso_en_cliente' ? input.hora_limite : null,
       motivo: input.motivo,
       creado_por: sesionActualMock.nombre_completo,
       creado_en: ahoraLimaISO(),
@@ -417,7 +458,7 @@ export async function registrarNovedad(input: {
         tardanzaDia.motivo = input.motivo;
         tardanzaDia.vez = null;
         tardanzaDia.accion = 'ninguna';
-      } else if (input.tipo === 'ingreso_cliente' && input.hora_limite) {
+      } else if (input.tipo === 'ingreso_en_cliente' && input.hora_limite) {
         tardanzaDia.en_cliente = true;
         tardanzaDia.hora_limite_cliente = input.hora_limite;
       }
@@ -431,12 +472,48 @@ export async function registrarNovedad(input: {
     await recalcularDia(input.fecha);
     return nueva;
   }
-  // TODO(backend): insertar en asistencia_novedades y llamar recalcularDia(input.fecha).
   const sb = obtenerSupabase();
-  const { data, error } = await sb.from('asistencia_novedades').insert(input).select('*').single();
+  const sesion = await obtenerSesionActual();
+  const { data: persona, error: personaError } = await sb
+    .from('asistencia_personas')
+    .select('nombre_mostrar')
+    .eq('id', input.persona_id)
+    .eq('empresa_id', sesion.empresa_id)
+    .single();
+  if (personaError) throw new Error(personaError.message);
+
+  const esIngresoEnCliente = input.tipo === 'ingreso_en_cliente';
+  const { data, error } = await sb
+    .from('asistencia_novedades')
+    .insert({
+      empresa_id: sesion.empresa_id,
+      persona_id: input.persona_id,
+      tipo: input.tipo,
+      desde: input.fecha,
+      hasta: input.fecha,
+      hora_llegada: esIngresoEnCliente ? input.hora_llegada : null,
+      hora_limite: esIngresoEnCliente ? input.hora_limite : null,
+      detalle: input.motivo,
+    })
+    .select(
+      'id, empresa_id, persona_id, tipo, desde, hora_llegada, hora_limite, detalle, creado_en',
+    )
+    .single();
   if (error) throw new Error(error.message);
   await recalcularDia(input.fecha);
-  return data as AsistenciaNovedad;
+  return {
+    id: data.id,
+    empresa_id: data.empresa_id,
+    persona_id: data.persona_id,
+    persona_nombre: persona.nombre_mostrar,
+    tipo: data.tipo,
+    fecha: data.desde,
+    hora_llegada: data.hora_llegada,
+    hora_limite: data.hora_limite,
+    motivo: data.detalle ?? '',
+    creado_por: sesion.nombre_completo,
+    creado_en: data.creado_en,
+  };
 }
 
 export async function listarMemorandums(

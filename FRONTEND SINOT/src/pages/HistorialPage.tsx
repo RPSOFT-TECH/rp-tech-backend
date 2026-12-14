@@ -43,7 +43,7 @@ export function HistorialPage() {
     const termino = busqueda.trim().toLocaleLowerCase('es');
     if (!termino) return personas;
     return personas.filter((persona) =>
-      persona.nombre_completo.toLocaleLowerCase('es').includes(termino),
+      persona.nombre_mostrar.toLocaleLowerCase('es').includes(termino),
     );
   }, [busqueda, personas]);
 
@@ -114,7 +114,7 @@ export function HistorialPage() {
             )}
             {personasFiltradas.map((persona) => (
               <option key={persona.id} value={persona.id}>
-                {persona.nombre_completo}
+                {persona.nombre_mostrar}
               </option>
             ))}
           </select>
@@ -136,10 +136,10 @@ export function HistorialPage() {
       {historial && (
         <div className="space-y-3">
           <section className="rounded-xl border border-slate-200 bg-white p-3">
-            <h2 className="text-base font-bold">{historial.persona.nombre_completo}</h2>
+            <h2 className="text-base font-bold">{historial.persona.nombre_mostrar}</h2>
             <p className="text-xs text-slate-600">
-              {historial.persona.cargo} · {historial.persona.area} · Aplica reglamento:{' '}
-              {historial.persona.aplica_reglamento}
+              {historial.persona.cargo ?? 'Cargo pendiente'} · {historial.persona.area} · Aplica
+              reglamento: {historial.persona.aplica_reglamento ? 'Sí' : 'No'}
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
               <div className="rounded-lg bg-slate-50 p-2">

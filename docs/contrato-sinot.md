@@ -209,6 +209,7 @@ Tablas nuevas con prefijo `sinot_` (migraciones `2026*` de SINOT):
 | `sinot_memorandums` | Memorándum: número correlativo, persona, periodo, acumulado, estados, validación, PDF, entrega, resultado. |
 | `sinot_memorandum_detalle` | Relación memorándum → tardanza → mensaje. |
 | `sinot_eventos` | Registro de eventos (insert-only): empresa, tabla, registro, acción, antes, después, usuario. |
+| `sinot_motivos` | Catálogo de motivos por empresa: tipo (`decision`, `novedad`, `anulacion`), nombre, orden y activo. |
 
 Estados de memorándum: `por_validar`, `por_imprimir`, `impreso`, `entregado`,
 `firme`, `sin_efecto`, `anulado`.
@@ -231,7 +232,9 @@ Estados de memorándum: `por_validar`, `por_imprimir`, `impreso`, `entregado`,
   `service_role`.
 - El contrato 1 del agente usa `x-sinot-clave`; la cabecera `Authorization: Bearer`
   con token compartido se acepta como legado mientras no se corte la integración.
-- El módulo SINOT no toca tablas de RP-TECH ni del núcleo `asistencia_*`.
+- Las migraciones SINOT no alteran las tablas existentes de RP-TECH ni del núcleo
+  `asistencia_*`. La aplicación reutiliza `asistencia_personas` y registra
+  novedades en `asistencia_novedades` conforme a su esquema vigente.
 
 ## 7. Variables de entorno (funciones)
 
@@ -245,3 +248,27 @@ Estados de memorándum: `por_validar`, `por_imprimir`, `impreso`, `entregado`,
 
 > Ninguna clave se guarda en el repositorio. Los valores reales se configuran en el
 > entorno del agente y en los secretos de las funciones del servidor.
+
+## 8. Catálogo de motivos por empresa
+
+`public.sinot_motivos` contiene las opciones de motivo que define cada empresa.
+Sus campos de contrato son `empresa_id`, `tipo`, `nombre`, `orden` y `activo`,
+además del identificador y timestamps. `tipo` solo acepta `decision`, `novedad`
+o `anulacion`; cada `nombre` es único dentro de la empresa y tipo. No se cargan
+motivos iniciales: cada empresa define los suyos, sin inventar opciones
+predeterminadas.
+
+Gerencia y superadmin pueden crear, editar, ordenar y desactivar motivos de su
+empresa mediante la API autenticada. Coordinación puede leerlos. La tabla usa
+RLS para aislar empresas y no permite eliminación física; los registros se
+desactivan con `activo = false`.
+La pantalla consume solo registros activos ordenados por `orden` y los agrupa
+por `tipo`.
+
+Los tipos de novedad no pertenecen a este catálogo. Son los valores fijos que
+acepta `asistencia_novedades.tipo`: `falta`, `permiso`, `vacaciones`, `licencia`,
+`feriado` e `ingreso_en_cliente`. Este último requiere `hora_llegada`; `hora_limite`
+es opcional.
+
+La migración de este catálogo es `20261214130700_sinot_motivos.sql`; la prueba de
+políticas y restricciones es `supabase/tests/database/sinot_motivos.test.sql`.

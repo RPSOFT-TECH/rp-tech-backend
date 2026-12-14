@@ -27,7 +27,8 @@ export type FiltroMemorandum =
 
 export type AplicaReglamento = 'si' | 'no' | 'por_revisar';
 
-export type TipoNovedad = 'ingreso_cliente' | 'permiso' | 'vacaciones' | 'licencia' | 'feriado';
+export type TipoNovedad =
+  'falta' | 'permiso' | 'vacaciones' | 'licencia' | 'feriado' | 'ingreso_en_cliente';
 
 export interface UsuarioSesion {
   id: string;
@@ -75,11 +76,10 @@ export interface SinotRegla {
 export interface AsistenciaPersona {
   id: string;
   empresa_id: string;
-  nombre_completo: string;
-  cargo: string;
+  nombre_mostrar: string;
+  cargo: string | null;
   area: string;
-  telefono: string | null;
-  aplica_reglamento: AplicaReglamento;
+  aplica_reglamento: boolean;
 }
 
 export interface AsistenciaNovedad {
@@ -89,6 +89,7 @@ export interface AsistenciaNovedad {
   persona_nombre: string;
   tipo: TipoNovedad;
   fecha: string;
+  hora_llegada: string | null;
   hora_limite: string | null;
   motivo: string;
   creado_por: string;
@@ -182,7 +183,7 @@ export interface CatalogosSinot {
   motivos_decision: CatalogoOpcion[];
   motivos_novedad: CatalogoOpcion[];
   motivos_anulacion: CatalogoOpcion[];
-  tipos_novedad: { id: TipoNovedad; etiqueta: string; requiere_hora_limite: boolean }[];
+  tipos_novedad: { id: TipoNovedad; etiqueta: string; requiere_hora_llegada: boolean }[];
 }
 
 export interface BandejaDiaRespuesta {
