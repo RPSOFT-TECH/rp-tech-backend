@@ -27,7 +27,7 @@ const ANON = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISH
 const SERVICIO = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY")!;
 
 const SELECT = `*, tecnico:perfiles!reportes_tecnico_id_fkey(nombre_completo), adjunto:perfiles!reportes_tecnico_adjunto_id_fkey(nombre_completo),
-  reporte_repuestos(*), adjuntos(*),
+  reporte_repuestos(*), adjuntos(*), causas(nombre),
   casos(numero, incidencia, telefono, empresa_id,
     clientes(razon_social, ruc, email), sedes(nombre, direccion, distrito), contactos(nombre, email, telefono),
     equipos(numero_serie, modelo, cabezal_cantidad, lineas_maquina(nombre), modelos_cabezal(nombre)),
@@ -115,7 +115,7 @@ Deno.serve(async (req) => {
   // 5. Envío al cliente
   const envios: ResultadoEnvio[] = [];
   if (cuerpo.enviar !== false) {
-    const resumen = `Reporte ${r.numero} del caso ${c.numero} (${c.equipos?.lineas_maquina?.nombre ?? ""} serie ${c.equipos?.numero_serie ?? ""}). Resultado: ${r.resultado === "resuelto" ? "Resuelto" : "Pendiente"}.`;
+    const resumen = `Reporte ${r.numero} del caso ${c.numero} (${c.equipos?.lineas_maquina?.nombre ?? ""} serie ${c.equipos?.numero_serie ?? ""}). Resultado: ${r.resultado === "resuelto" ? "Resuelto" : r.resultado === "parcial" ? "Parcial" : "Pendiente"}.`;
     if (P.envio_correo !== false) {
       const para = cuerpo.para || c.contactos?.email || c.clientes?.email || null;
       // Servidor de correo de la empresa (si lo configuró en la app) o el de Supabase.

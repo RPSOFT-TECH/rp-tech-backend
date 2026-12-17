@@ -99,7 +99,7 @@ insert into public.casos (id, empresa_id, numero, cliente_id, sede_id, contacto_
                           tipo_servicio_id, modalidad_id, modo_servicio_id, estado, motivo_espera_id,
                           motivo_anulacion, creado_en, actualizado_en)
 select k.id, (select id from e), 'PRG-' || k.cod, cl.id, gen_random_uuid(), gen_random_uuid(), '999999999', eq.id, 'Prueba',
-       (select id from public.tipos_servicio where empresa_id = (select id from e) and nombre = 'Mantenimiento general'),
+       (select id from public.tipos_servicio where empresa_id = (select id from e) and nombre = 'Mantenimiento'),
        (select id from public.modalidades where empresa_id = (select id from e) and nombre = k.modalidad),
        gen_random_uuid(), k.estado,
        (select id from public.motivos_espera where empresa_id = (select id from e) and nombre = k.motivo),
@@ -117,7 +117,7 @@ set local session_replication_role = origin;
 insert into public.simon_servicios_manuales (empresa_id, fecha, hora, cliente_texto, tipo_servicio_id, linea_id,
                                              modalidad_id, tecnico_id, prioridad, estado, posventa_pendiente)
 select (select id from e), x.fecha::date, x.hora::time, x.cliente,
-       (select id from public.tipos_servicio where empresa_id = (select id from e) and nombre = 'Perfilación de color'),
+       (select id from public.tipos_servicio where empresa_id = (select id from e) and nombre = 'Perfilación'),
        case when x.linea then (select id from public.lineas_maquina where empresa_id = (select id from e) and nombre = 'DTF') end,
        (select id from public.modalidades where empresa_id = (select id from e) and nombre = 'En nuestro local'),
        (select id from public.asistencia_personas where empresa_id = (select id from e) and nombre_corto = x.tecnico),
@@ -135,8 +135,11 @@ create temp table j on commit drop as
 select public.simon_vista_programacion('TV-SALA-01', '2030-03-04') as r;
 select pg_temp.vuelve_a_postgres();
 
-create temp table s on commit drop as
+-- v1.3: la lista trae al final los próximos (otros días); "s" son los de hoy.
+create temp table todo on commit drop as
 select (x ->> 'n')::int as n, x from j, jsonb_array_elements(j.r -> 'servicios') as x;
+create temp table s on commit drop as
+select * from todo where (x ->> 'fecha')::date <= '2030-03-04';
 
 -- 1-5. Indicadores.
 select is((select (r -> 'indicadores' ->> 'servicios_hoy')::int from j), 7,
@@ -156,8 +159,9 @@ select is((select string_agg(coalesce(x ->> 'numero_orden', x ->> 'cliente'), ',
 select ok(not exists (select 1 from s where x ->> 'numero_orden' in ('PRG-C7', 'PRG-C8')), 'Cerrados y anulados no aparecen');
 select ok(not exists (select 1 from s where x ->> 'numero_orden' = 'PRG-C5'),
   'Un caso atendido de otro día no aparece en la lista (pero cuenta en por llamar)');
-select ok(not exists (select 1 from s where x ->> 'numero_orden' = 'PRG-C9' or x ->> 'cliente' = 'M4 Ayer'),
-  'Visitas de otros días no aparecen');
+select ok(not exists (select 1 from todo where x ->> 'numero_orden' = 'PRG-C9' and (x ->> 'n')::int <= 8)
+          and not exists (select 1 from todo where x ->> 'cliente' = 'M4 Ayer'),
+  'Visitas de otros días no entran en la lista de hoy (v1.3: las futuras van al final, como próximos)');
 
 -- 10-12. Mapeo de estados.
 select is((select (x ->> 'estado') || ' ' || coalesce(x ->> 'tecnico', 'null') || ' ' || coalesce(x ->> 'hora', 'null')
@@ -175,7 +179,10 @@ select is((select x - 'n' from s where x ->> 'numero_orden' = 'PRG-C2'),
                      'acompanante', null, 'fecha', '2030-03-04', 'hora', '10:00', 'prioridad', 'normal',
                      'estado', 'programado', 'motivo_espera', null,
                      -- v1.2: estos casos se cargan con una dirección que no existe.
-                     'ubicacion', null),
+                     'ubicacion', null)
+  -- v1.4: nivel de prioridad, estado visible y alias del servicio.
+  || jsonb_build_object('prioridad_nivel', 'media', 'estado_codigo', 'programado', 'estado_texto', 'Programado',
+                        'servicio_alias', 'Mant.', 'servicio_nombre', 'Mantenimiento'),
   'Fila de RP-TECH con los campos del contrato (nombre corto del servicio y del técnico)');
 select is((select x ->> 'atencion' from s where x ->> 'numero_orden' = 'PRG-C4'), 'remoto', 'Atención remota');
 select is((select x ->> 'atencion' from s where x ->> 'numero_orden' = 'PRG-C3'), 'visita', 'Atención en el local del cliente');
@@ -199,8 +206,8 @@ update public.simon_configuracion set fuente_servicios = 'ambas' where empresa_i
 
 -- 20-24. Permisos.
 select pg_temp.como('coord-prog@simon.test');
-select is((select jsonb_array_length(public.simon_vista_programacion('TV-SALA-01', '2030-03-04') -> 'servicios')), 8,
-  'El coordinador ve la vista previa');
+select is((select jsonb_array_length(public.simon_vista_programacion('TV-SALA-01', '2030-03-04') -> 'servicios')), 9,
+  'El coordinador ve la vista previa (8 de hoy y 1 próximo)');
 select throws_ok($$ select public.simon_vista_programacion('TV-NO-EXISTE', '2030-03-04') $$, 'P0002', null,
   'Una pantalla que no existe da error claro');
 select pg_temp.como('tec-prog@simon.test');

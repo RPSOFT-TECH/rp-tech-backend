@@ -113,8 +113,9 @@ select is((select count(*)::int from public.simon_cinta), 0, '19. Otra empresa n
 
 select pg_temp.como('coordinador@rptech.test');
 select throws_ok($$ insert into public.simon_cinta (tipo, texto) values ('chisme', 'x') $$, '23514', null, '20. Tipo de cinta inválido');
-select throws_ok($$ insert into public.simon_metas (anio, mes, porcentaje) values (2026, 12, 50) $$, '23505', null,
-  '21. Una sola meta por mes');
+-- v1.3: un mes puede tener varias metas (antes era una sola).
+select lives_ok($$ insert into public.simon_metas (anio, mes, porcentaje, titulo) values (2026, 12, 50, 'Segunda meta') $$,
+  '21. Un mes puede tener varias metas (v1.3)');
 select throws_ok($$ insert into public.simon_metas (anio, mes, porcentaje) values (2026, 11, 120) $$, '23514', null,
   '22. La meta va de 0 a 100');
 

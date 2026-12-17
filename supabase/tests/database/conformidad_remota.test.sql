@@ -48,7 +48,7 @@ select c.id as cliente_id, c.empresa_id,
   (select id from public.contactos where cliente_id = c.id) as contacto_id,
   (select id from public.equipos   where cliente_id = c.id) as equipo_id,
   (select id from public.canales        where empresa_id = c.empresa_id and nombre = 'WhatsApp') as canal_id,
-  (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Inspección y diagnóstico') as tipo_id,
+  (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Diagnóstico') as tipo_id,
   (select id from public.modalidades    where empresa_id = c.empresa_id and nombre = 'Remoto') as modalidad_id,
   (select id from public.modos_servicio where empresa_id = c.empresa_id and nombre = 'Garantía del equipo') as modo_id,
   (select id from public.motivos_espera where empresa_id = c.empresa_id and nombre = 'Pieza o repuesto') as motivo_pieza,
@@ -86,6 +86,9 @@ begin
   set procedimiento = case when p_con_procedimiento then 'Reinstalación del driver y prueba de inyectores por videollamada' end,
       conclusion = 'El software no reconocía el cabezal',
       estado_equipo = 'operativo', estado_cabezales = 'bueno', tinta = 'Original'
+  where id = pg_temp.v(p_clave);
+  -- S6-T08: la causa es obligatoria para cerrar.
+  update public.reportes set causa_id = (select c.id from public.causas c where c.empresa_id = (select empresa_id from public.reportes r where r.id = pg_temp.v(p_clave)) and c.nombre = 'Otra')
   where id = pg_temp.v(p_clave);
   perform pg_temp.vuelve_a_postgres();
 end;
