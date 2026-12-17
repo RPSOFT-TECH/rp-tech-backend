@@ -87,6 +87,9 @@ begin
       conclusion = 'El software no reconocía el cabezal',
       estado_equipo = 'operativo', estado_cabezales = 'bueno', tinta = 'Original'
   where id = pg_temp.v(p_clave);
+  -- S6-T08: la causa es obligatoria para cerrar.
+  update public.reportes set causa_id = (select c.id from public.causas c where c.empresa_id = (select empresa_id from public.reportes r where r.id = pg_temp.v(p_clave)) and c.nombre = 'Otra')
+  where id = pg_temp.v(p_clave);
   perform pg_temp.vuelve_a_postgres();
 end;
 $$;

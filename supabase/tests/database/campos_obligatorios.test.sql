@@ -116,6 +116,7 @@ update public.reportes
 set firma_operador = pg_temp.v('p') || '/fo.png', nombre_operador_firma = 'Rosa',
     firma_cliente  = pg_temp.v('p') || '/fc.png', nombre_cliente_firma  = 'Jorge'
 where id = pg_temp.v('p');
+update public.reportes set causa_id = (select c.id from public.causas c where c.empresa_id = (select empresa_id from public.reportes r where r.id = pg_temp.v('p')) and c.nombre = 'Otra') where id = pg_temp.v('p');  -- S6-T08
 select lives_ok($$ select public.cerrar_reporte(pg_temp.v('p'), 'resuelto') $$, 'Presencial completo: cierra');
 select is((select cerrado from public.reportes where id = pg_temp.v('p')), true, 'El reporte queda cerrado');
 select pg_temp.vuelve_a_postgres();
@@ -142,6 +143,7 @@ select throws_ok($$ select public.cerrar_reporte(pg_temp.v('r'), 'resuelto') $$,
 
 update public.reportes set estado_equipo = 'operativo', estado_cabezales = 'regular', tinta = 'Original'
 where id = pg_temp.v('r');
+update public.reportes set causa_id = (select c.id from public.causas c where c.empresa_id = (select empresa_id from public.reportes r where r.id = pg_temp.v('r')) and c.nombre = 'Otra') where id = pg_temp.v('r');  -- S6-T08
 select lives_ok($$ select public.cerrar_reporte(pg_temp.v('r'), 'resuelto') $$, 'Remoto: cierra sin fotos ni firmas');
 select pg_temp.vuelve_a_postgres();
 select is((select estado from public.casos c join public.reportes r on r.caso_id = c.id where r.id = pg_temp.v('r')),

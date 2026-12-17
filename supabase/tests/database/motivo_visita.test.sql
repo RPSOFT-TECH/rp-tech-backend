@@ -81,7 +81,9 @@ begin
       estado_equipo = 'operativo', estado_cabezales = 'bueno', tinta = 'Original', limpieza = 'limpio',
       sistema_proteccion = 'ups', voltaje_ln = 220, voltaje_lt = 220, voltaje_nt = 1,
       firma_operador = p_reporte || '/firma-operador.png', nombre_operador_firma = 'Luis Huamán',
-      firma_cliente  = p_reporte || '/firma-cliente.png',  nombre_cliente_firma  = 'María Quispe'
+      firma_cliente  = p_reporte || '/firma-cliente.png',  nombre_cliente_firma  = 'María Quispe',
+      -- S6-T08: la causa es obligatoria para cerrar.
+      causa_id = (select c.id from public.causas c where c.empresa_id = (select empresa_id from public.reportes r where r.id = p_reporte) and c.nombre = 'Otra')
   where id = p_reporte;
   insert into public.adjuntos (reporte_id, tipo, ruta) values
     (p_reporte, 'foto_ingreso', p_reporte || '/in.jpg'), (p_reporte, 'foto_salida', p_reporte || '/out.jpg');
