@@ -91,25 +91,25 @@ select
   (select id from e) || '/MEM-2030-0004.pdf', repeat('c', 64), 3, now(), now();
 
 -- ---------------------------------------------------------
--- 1. Lista: solo el documento con PDF del estado Por imprimir
+-- 1. Lista: documentos con PDF en estado Por imprimir (fixture inserta 2)
 -- ---------------------------------------------------------
 select is(
   jsonb_array_length(public.sinot_impresion_listar((select id from e))),
-  1, 'La lista trae un solo documento en Por imprimir con PDF');
+  2, 'La lista trae los documentos en Por imprimir con PDF');
 select is(
-  jsonb_array_element(public.sinot_impresion_listar((select id from e)), 1) ->> 'numero',
+  jsonb_array_element(public.sinot_impresion_listar((select id from e)), 0) ->> 'numero',
   'MEM-2030-0001', 'El elemento de la lista trae el número del memorándum');
 select is(
-  (jsonb_array_element(public.sinot_impresion_listar((select id from e)), 1) ->> 'copias')::int,
+  (jsonb_array_element(public.sinot_impresion_listar((select id from e)), 0) ->> 'copias')::int,
   2, 'La lista trae las copias configuradas');
 select is(
-  jsonb_array_element(public.sinot_impresion_listar((select id from e)), 1) ->> 'sha256',
+  jsonb_array_element(public.sinot_impresion_listar((select id from e)), 0) ->> 'sha256',
   repeat('b', 64), 'La lista trae la huella SHA-256 del PDF');
 select is(
-  jsonb_array_element(public.sinot_impresion_listar((select id from e)), 1) ->> 'nombre_archivo'),
+  jsonb_array_element(public.sinot_impresion_listar((select id from e)), 0) ->> 'nombre_archivo',
   'MEM-2030-0001.pdf', 'El nombre de archivo es <numero>.pdf');
 select is(
-  (jsonb_array_element(public.sinot_impresion_listar((select id from e)), 1) ->> 'intentos')::int,
+  (jsonb_array_element(public.sinot_impresion_listar((select id from e)), 0) ->> 'intentos')::int,
   0, 'El documento nuevo arranca sin intentos de impresión');
 
 -- ---------------------------------------------------------
@@ -137,7 +137,7 @@ select is(
 
 select is(
   jsonb_array_length(public.sinot_impresion_listar((select id from e))),
-  0, 'La lista ya no incluye el documento impreso');
+  1, 'La lista ya no incluye el documento impreso (queda el pendiente)');
 
 -- ---------------------------------------------------------
 -- 3. Error de impresión: queda para el siguiente ciclo
@@ -162,7 +162,7 @@ select is(
      and accion = 'memorandum_error_impresion'),
   1, 'El error de impresión queda en sinot_eventos');
 select is(
-  (jsonb_array_element(public.sinot_impresion_listar((select id from e)), 1) ->> 'numero'),
+  (jsonb_array_element(public.sinot_impresion_listar((select id from e)), 0) ->> 'numero'),
   'MEM-2030-0004', 'La lista sigue con el documento que tuvo error para el siguiente ciclo');
 
 -- ---------------------------------------------------------

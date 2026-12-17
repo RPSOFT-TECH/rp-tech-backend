@@ -99,12 +99,20 @@ select gen_random_uuid() as memo_id, gen_random_uuid() as memo2_id, gen_random_u
          where empresa_id = (select id from e) and codigo_huellero = 'M01') as persona_id;
 grant select on m to authenticated;
 
--- Tardanza que originó el memorándum (tercera del periodo).
+-- Tardanza que origin? el memor?ndum (tercera del periodo).
 insert into public.sinot_tardanzas (
   empresa_id, persona_id, fecha, hora_ingreso, minutos, tramo, en_cliente, periodo, vez, accion, estado
 )
 select (select id from e), persona_id, date '2030-04-03', time '08:55:00', 10, 'leve',
        false, '2030-04', 3, 'memorandum', 'vigente'
+from m;
+
+-- Memor?ndum que se valida en esta prueba (debe existir antes del detalle por FK).
+insert into public.sinot_memorandums (
+  id, empresa_id, numero, persona_id, periodo, numero_acumulado, estado, creado_en
+)
+select memo_id, (select id from e), 'MEM-2030-0003', m.persona_id, '2030-04', 3, 'por_validar',
+       now() - interval '1 hour'
 from m;
 
 insert into public.sinot_memorandum_detalle (empresa_id, memorandum_id, tardanza_id)
@@ -127,13 +135,6 @@ select gen_random_uuid(), (select id from e), 'MEM-2030-0002', m.persona_id, '20
        now() - interval '2 days'
 from m;
 
--- Memorándum que se valida en esta prueba.
-insert into public.sinot_memorandums (
-  id, empresa_id, numero, persona_id, periodo, numero_acumulado, estado, creado_en
-)
-select memo_id, (select id from e), 'MEM-2030-0003', m.persona_id, '2030-04', 3, 'por_validar',
-       now() - interval '1 hour'
-from m;
 
 -- Memorándum extra para anular.
 insert into public.sinot_memorandums (
