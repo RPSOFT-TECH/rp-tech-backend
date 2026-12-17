@@ -65,6 +65,10 @@ select pg_temp.usuario('gerente-memo@sinot.test', 'gerente');
 select pg_temp.usuario('coord-memo@sinot.test', 'coordinador');
 select pg_temp.usuario('tec-memo@sinot.test', 'tecnico');
 
+create temp table t_users on commit drop as
+  select id, email from auth.users where email like '%@sinot.test';
+grant select on t_users to authenticated;
+
 insert into public.sinot_configuracion (
   empresa_id, periodo_conteo, hora_envio, modo_envio, proveedor_whatsapp, formato_numeracion
 )
@@ -224,7 +228,7 @@ select is(
 
 select is(
   (select validado_por from public.sinot_memorandums where id = (select memo_id from m)),
-  (select id from auth.users where email = 'gerente-memo@sinot.test'),
+  (select id from t_users where email = 'gerente-memo@sinot.test'),
   'La validación guarda al Gerente Técnico');
 
 select is(
@@ -236,7 +240,7 @@ select ok(
     select 1 from public.sinot_eventos
      where registro_id = (select memo_id from m)
        and accion = 'memorandum_por_imprimir'
-       and usuario_id = (select id from auth.users where email = 'gerente-memo@sinot.test')
+       and usuario_id = (select id from t_users where email = 'gerente-memo@sinot.test')
   ), 'El cambio a Por imprimir queda en sinot_eventos con su usuario');
 
 select ok(
