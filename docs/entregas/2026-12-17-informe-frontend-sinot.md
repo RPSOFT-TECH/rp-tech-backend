@@ -1,8 +1,8 @@
 # Informe de situación del frontend SINOT
 
-**Fecha:** 17 de diciembre de 2026  
-**Rama:** `SINOT-SEBASTIAN`  
-**Commit base del informe:** `eddb508`  
+**Fecha:** 17 de diciembre de 2026
+**Rama:** `SINOT-SEBASTIAN`
+**Commit base del informe:** `eddb508`
 **Alcance:** frontend React en `FRONTEND SINOT/`
 
 ## Resumen
