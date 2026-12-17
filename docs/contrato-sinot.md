@@ -270,5 +270,5 @@ acepta `asistencia_novedades.tipo`: `falta`, `permiso`, `vacaciones`, `licencia`
 `feriado` e `ingreso_en_cliente`. Este último requiere `hora_llegada`; `hora_limite`
 es opcional.
 
-La migración de este catálogo es `20261214130700_sinot_motivos.sql`; la prueba de
-políticas y restricciones es `supabase/tests/database/sinot_motivos.test.sql`.
+La migración de este catálogo es `20261217090700_sinot_motivos.sql`; la prueba
+de políticas y restricciones es `supabase/tests/database/sinot_motivos.test.sql`.

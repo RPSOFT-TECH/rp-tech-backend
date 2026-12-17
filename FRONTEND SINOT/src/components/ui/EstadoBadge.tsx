@@ -73,6 +73,7 @@ const ESTADOS_TARDANZA: Record<EstadoTardanza, { label: string; cls: string; Ico
 
 const ACCIONES: Record<AccionTardanza, { label: string; cls: string }> = {
   ninguna: { label: 'Sin acción', cls: 'bg-slate-100 text-slate-600 border-slate-300' },
+  inasistencia: { label: 'Inasistencia', cls: 'bg-rose-50 text-rose-900 border-rose-300' },
   aviso: { label: 'Aviso', cls: 'bg-sky-50 text-sky-900 border-sky-300' },
   advertencia: { label: 'Advertencia', cls: 'bg-amber-50 text-amber-900 border-amber-300' },
   memorandum: { label: 'Memorándum', cls: 'bg-rose-50 text-rose-900 border-rose-300' },

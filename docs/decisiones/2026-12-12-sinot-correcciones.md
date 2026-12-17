@@ -6,7 +6,7 @@ Revisión de las ramas `feature/SINOT-S1-T08-procesar-tardanzas`, `feature/SINOT
 
 Se toma `feature/SINOT-S1-T10-T11-memorandum-impresion` como base (incluye T06 a T08, T07 alineado al contrato 1, T10, T11 y su documentación) y se descarta `feature/SINOT-S1-T10-memorandum-pdf`, que hacía T10 de otra forma y chocaba con la anterior.
 
-## Correcciones (migración `20261214130600_sinot_correcciones.sql`)
+## Correcciones (migración `20261217090600_sinot_correcciones.sql`)
 
 | Documento | Antes | Ahora |
 |---|---|---|
@@ -23,7 +23,13 @@ Se toma `feature/SINOT-S1-T10-T11-memorandum-impresion` como base (incluye T06 a
 | Referencias entre tablas | Ids sueltos | Llaves foráneas a empresas, personas y usuarios |
 | Solo se guardan tardanzas | Se guardaban también los "a tiempo" | Solo tardanzas |
 
-Las migraciones de SINOT se renombraron con fecha posterior a la última aplicada en producción (`20261214120000`), conservando sus operaciones SQL; solo se actualizó la referencia de nombre en un comentario.
+Las migraciones de SINOT se renombraron con fecha posterior a la última versión
+de producción comunicada (`20261214120000`), conservando sus operaciones SQL.
+La rama `main` también contiene seis migraciones RPT-S6 fechadas
+`20261215100000`–`20261215150000`; el administrador debe contrastar el historial
+real de cada proyecto y revisar/aplicar las que falten antes de SINOT. No se debe
+asumir que la producción está al día ni ejecutar `supabase db push` sin revisar
+el lote pendiente.
 
 ## Pendiente
 

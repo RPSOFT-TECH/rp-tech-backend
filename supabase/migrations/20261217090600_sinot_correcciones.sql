@@ -638,7 +638,7 @@ grant execute on function public.sinot_reprocesar(date) to authenticated;
 -- 8. Memorándum acumulado: con el número como desempate. Antes, los
 --    memorándums creados en la misma transacción (un lote o un
 --    reproceso) se contaban todos y el primero salía como "3".
---    Misma función de 20261214130400, con ese cambio y la lectura
+--    Misma función de 20261217090400, con ese cambio y la lectura
 --    abierta a coordinación (antes solo gerencia).
 -- ---------------------------------------------------------
 create or replace function public.sinot_memorandum_datos(p_memorandum_id uuid)

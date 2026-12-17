@@ -18,6 +18,7 @@ import type {
   SinotMemorandum,
   SinotMemorandumDetalle,
   SinotRegla,
+  SinotTardanza,
   TipoNovedad,
   UsuarioSesion,
 } from '@/types/sinot';
@@ -320,7 +321,6 @@ export async function recalcularDia(fecha: string): Promise<void> {
     void fecha;
     return;
   }
-  // TODO(backend): confirmar si sinot_procesar(fecha, empresa_id) lo dispara trigger de DB o el frontend.
   const sb = obtenerSupabase();
   const { error } = await sb.rpc('sinot_reprocesar', { p_fecha: fecha });
   if (error) throw new Error(error.message);
@@ -341,11 +341,178 @@ export async function obtenerBandejaDia(fecha: string): Promise<BandejaDiaRespue
       total_por_decidir: tardanzas.filter((t) => t.estado === 'por_decidir').length,
     };
   }
-  // TODO(backend): consultar sinot_configuracion, sinot_tardanzas y asistencia_novedades filtrando por empresa_id y fecha.
   const sb = obtenerSupabase();
-  const { error } = await sb.from('sinot_tardanzas').select('*').eq('fecha', fecha);
-  if (error) throw new Error(error.message);
-  throw new Error('TODO(backend): completar mapeo de bandeja desde Supabase.');
+  const sesion = await obtenerSesionActual();
+  const [configuracionResultado, asistenciaResultado, tardanzasResultado, novedadesResultado] =
+    await Promise.all([
+      sb.from('sinot_configuracion').select('*').eq('empresa_id', sesion.empresa_id).maybeSingle(),
+      sb
+        .from('asistencia_configuracion')
+        .select(
+          'hora_entrada, tolerancia_minutos, ingreso_hasta, limite_en_cliente, leve_hasta, grave_hasta, muy_grave_hasta',
+        )
+        .eq('empresa_id', sesion.empresa_id)
+        .maybeSingle(),
+      sb
+        .from('sinot_tardanzas')
+        .select(
+          '*, persona:asistencia_personas!sinot_tardanzas_persona_fk(nombre_mostrar,cargo,area,aplica_reglamento)',
+        )
+        .eq('empresa_id', sesion.empresa_id)
+        .eq('fecha', fecha)
+        .order('fecha'),
+      sb
+        .from('asistencia_novedades')
+        .select(
+          '*, persona:asistencia_personas!asistencia_novedades_persona_id_fkey(nombre_mostrar), registrador:perfiles!asistencia_novedades_registrado_por_fkey(nombre_completo)',
+        )
+        .eq('empresa_id', sesion.empresa_id)
+        .lte('desde', fecha)
+        .gte('hasta', fecha),
+    ]);
+  if (configuracionResultado.error) throw new Error(configuracionResultado.error.message);
+  if (asistenciaResultado.error) throw new Error(asistenciaResultado.error.message);
+  if (tardanzasResultado.error) throw new Error(tardanzasResultado.error.message);
+  if (novedadesResultado.error) throw new Error(novedadesResultado.error.message);
+
+  const configuracionDb = configuracionResultado.data;
+  if (!configuracionDb) throw new Error('La empresa no tiene configuracion SINOT.');
+  const asistenciaDb = asistenciaResultado.data;
+  if (!asistenciaDb) throw new Error('La empresa no tiene configuracion de asistencia.');
+
+  const tolerancia = asistenciaDb.tolerancia_minutos;
+  const leveHasta = asistenciaDb.leve_hasta;
+  const graveHasta = asistenciaDb.grave_hasta;
+  const muyGraveHasta = asistenciaDb.muy_grave_hasta;
+
+  const configuracion: SinotConfiguracion = {
+    id: configuracionDb.id,
+    empresa_id: configuracionDb.empresa_id,
+    periodo_conteo: configuracionDb.periodo_conteo,
+    hora_envio: configuracionDb.hora_envio,
+    modo_envio: configuracionDb.modo_envio,
+    proveedor_whatsapp: configuracionDb.proveedor_whatsapp,
+    formato_numeracion: configuracionDb.formato_numeracion,
+    hora_ingreso_estandar: asistenciaDb.hora_entrada,
+    hora_corte_ingreso: asistenciaDb.ingreso_hasta,
+    tramos: [
+      {
+        tramo: 'a_tiempo',
+        etiqueta: 'A tiempo',
+        min_desde: 0,
+        min_hasta: tolerancia,
+        descripcion: `Hasta ${tolerancia} minutos de tolerancia.`,
+      },
+      {
+        tramo: 'leve',
+        etiqueta: 'Leve',
+        min_desde: tolerancia + 1,
+        min_hasta: leveHasta,
+        descripcion: `De ${tolerancia + 1} a ${leveHasta} minutos.`,
+      },
+      {
+        tramo: 'grave',
+        etiqueta: 'Grave',
+        min_desde: leveHasta + 1,
+        min_hasta: graveHasta,
+        descripcion: `De ${leveHasta + 1} a ${graveHasta} minutos.`,
+      },
+      {
+        tramo: 'muy_grave',
+        etiqueta: 'Muy grave',
+        min_desde: graveHasta + 1,
+        min_hasta: muyGraveHasta,
+        descripcion: `De ${graveHasta + 1} a ${muyGraveHasta} minutos.`,
+      },
+      {
+        tramo: 'fuera_de_hora',
+        etiqueta: 'Fuera de hora',
+        min_desde: muyGraveHasta + 1,
+        min_hasta: null,
+        descripcion: `Más de ${muyGraveHasta} minutos.`,
+      },
+    ],
+    creado_en: configuracionDb.creado_en,
+    actualizado_en: configuracionDb.actualizado_en,
+  };
+
+  const novedades = (novedadesResultado.data ?? []).map((fila: Record<string, unknown>) => {
+    const persona = fila.persona as { nombre_mostrar: string } | undefined;
+    const registrador = fila.registrador as { nombre_completo: string } | undefined;
+    return {
+      id: fila.id as string,
+      empresa_id: fila.empresa_id as string,
+      persona_id: (fila.persona_id as string | null) ?? null,
+      persona_nombre: persona?.nombre_mostrar ?? 'Toda la empresa',
+      tipo: fila.tipo as TipoNovedad,
+      fecha: fila.desde as string,
+      hora_llegada: (fila.hora_llegada as string | null) ?? null,
+      hora_limite: (fila.hora_limite as string | null) ?? null,
+      motivo: (fila.detalle as string | null) ?? '',
+      creado_por: registrador?.nombre_completo ?? 'Usuario sin nombre',
+      creado_en: fila.creado_en as string,
+    } satisfies AsistenciaNovedad;
+  });
+
+  const tardanzas = (tardanzasResultado.data ?? []).map((fila: Record<string, unknown>) => {
+    const persona = fila.persona as
+      | {
+          nombre_mostrar: string;
+          cargo: string | null;
+          area: string;
+          aplica_reglamento: boolean;
+        }
+      | undefined;
+    const novedadIngresoCliente = novedades.find(
+      (novedad) =>
+        novedad.tipo === 'ingreso_en_cliente' &&
+        novedad.persona_id === fila.persona_id &&
+        novedad.fecha <= fecha,
+    );
+    if (typeof fila.hora_ingreso !== 'string') {
+      throw new Error(`Tardanza ${String(fila.id)} no tiene hora de ingreso.`);
+    }
+    const accion =
+      fila.accion === 'inasistencia'
+        ? 'inasistencia'
+        : fila.accion === null || fila.accion === 'por_decidir'
+          ? 'ninguna'
+          : (fila.accion as SinotTardanza['accion']);
+    return {
+      id: fila.id as string,
+      empresa_id: fila.empresa_id as string,
+      persona_id: fila.persona_id as string,
+      persona_nombre: persona?.nombre_mostrar ?? 'Persona por confirmar',
+      cargo: persona?.cargo ?? 'Cargo pendiente',
+      area: persona?.area ?? 'por_confirmar',
+      fecha: fila.fecha as string,
+      hora_ingreso: fila.hora_ingreso,
+      minutos: fila.minutos as number,
+      tramo: fila.tramo as SinotTardanza['tramo'],
+      en_cliente: fila.en_cliente as boolean,
+      hora_limite_cliente: novedadIngresoCliente?.hora_limite ?? null,
+      periodo: fila.periodo as string,
+      vez: (fila.vez as number | null) ?? null,
+      accion,
+      estado: fila.estado as SinotTardanza['estado'],
+      motivo: (fila.motivo as string | null) ?? null,
+      decidido_por: (fila.decidido_por as string | null) ?? null,
+      aplica_reglamento: persona?.aplica_reglamento ? 'si' : 'no',
+      creado_en: fila.creado_en as string,
+      actualizado_en: fila.actualizado_en as string,
+    } satisfies SinotTardanza;
+  });
+
+  return {
+    fecha,
+    configuracion,
+    tardanzas,
+    novedades,
+    total_tardanzas: tardanzas.filter(
+      (tardanza) => tardanza.tramo !== 'a_tiempo' && tardanza.estado !== 'anulada',
+    ).length,
+    total_por_decidir: tardanzas.filter((tardanza) => tardanza.estado === 'por_decidir').length,
+  };
 }
 
 export async function decidirTardanzaFueraDeHora(input: {
@@ -389,20 +556,13 @@ export async function decidirTardanzaFueraDeHora(input: {
     });
     return;
   }
-  // TODO(backend): confirmar si la actualización ya dispara sinot_procesar mediante un trigger.
   const sb = obtenerSupabase();
-  const { error } = await sb
-    .from('sinot_tardanzas')
-    .update({ estado: input.decision, motivo: input.motivo })
-    .eq('id', input.tardanzaId);
+  const { error } = await sb.rpc('sinot_decidir', {
+    p_tardanza_id: input.tardanzaId,
+    p_autorizado: input.decision === 'autorizada',
+    p_motivo: input.motivo,
+  });
   if (error) throw new Error(error.message);
-  const { data: tardanza, error: lecturaError } = await sb
-    .from('sinot_tardanzas')
-    .select('fecha')
-    .eq('id', input.tardanzaId)
-    .single();
-  if (lecturaError) throw new Error(lecturaError.message);
-  await recalcularDia(tardanza.fecha);
 }
 
 export async function listarPersonasAsistencia(): Promise<AsistenciaPersona[]> {

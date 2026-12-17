@@ -4,7 +4,7 @@ export type RolUsuario =
 export type PeriodoConteo = 'mes' | 'semana';
 export type ConductaRegla = 'tardanza';
 export type AccionRegla = 'aviso' | 'advertencia' | 'memorandum';
-export type AccionTardanza = 'ninguna' | AccionRegla;
+export type AccionTardanza = 'ninguna' | 'inasistencia' | AccionRegla;
 
 export type TramoTardanza = 'a_tiempo' | 'leve' | 'grave' | 'muy_grave' | 'fuera_de_hora';
 
@@ -85,7 +85,7 @@ export interface AsistenciaPersona {
 export interface AsistenciaNovedad {
   id: string;
   empresa_id: string;
-  persona_id: string;
+  persona_id: string | null;
   persona_nombre: string;
   tipo: TipoNovedad;
   fecha: string;
