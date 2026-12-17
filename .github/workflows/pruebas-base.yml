@@ -23,7 +23,8 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # Versión fija: "latest" consulta la API de GitHub y puede chocar con su límite.
+          version: 3.6.0
 
       # Solo la base: migraciones y seeds desde cero (supabase/config.toml).
       - name: Levantar la base local
