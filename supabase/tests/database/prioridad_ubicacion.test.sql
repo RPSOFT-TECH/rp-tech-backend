@@ -40,17 +40,17 @@ grant select on d to authenticated;
 -- ---------------------------------------------------------
 -- T06. Prioridad
 -- ---------------------------------------------------------
-select is((select prioridad from public.casos where id = (select caso from d)), 'normal', '1. Un caso nace con prioridad normal');
+select is((select prioridad from public.casos where id = (select caso from d)), 'media', '1. Un caso nace con prioridad media (S6-T04: antes normal)');
 
 select pg_temp.como('coordinador@rptech.test');
-select is(public.cambiar_prioridad((select caso from d), 'urgente'), 'urgente', '2. El coordinador lo pasa a urgente');
+select is(public.cambiar_prioridad((select caso from d), 'urgente'), 'alta', '2. El coordinador lo pasa a urgente, que ahora es alta');
 select pg_temp.vuelve_a_postgres();
 select is((select anterior || ' -> ' || nueva || ' por ' || (select email from auth.users where id = usuario_id)
            from public.historial_prioridad where caso_id = (select caso from d)),
-  'normal -> urgente por coordinador@rptech.test', '3. El cambio queda en el historial con quién lo hizo');
+  'media -> alta por coordinador@rptech.test', '3. El cambio queda en el historial con quién lo hizo');
 
 select pg_temp.como('gerente@rptech.test');
-select is(public.cambiar_prioridad((select caso from d), 'normal'), 'normal', '4. El gerente también la cambia');
+select is(public.cambiar_prioridad((select caso from d), 'normal'), 'media', '4. El gerente también la cambia');
 select is((select count(*)::int from public.historial_prioridad where caso_id = (select caso from d)), 2,
   '5. El gerente ve el historial de prioridad');
 
@@ -60,12 +60,12 @@ select pg_temp.vuelve_a_postgres();
 select is((select count(*)::int from public.historial_prioridad where caso_id = (select caso from d)), 3,
   '6. Un cambio directo del coordinador también queda en el historial');
 select pg_temp.como('coordinador@rptech.test');
-select is(public.cambiar_prioridad((select caso from d), 'urgente'), 'urgente', '7. Repetir la misma prioridad no suma historial...');
+select is(public.cambiar_prioridad((select caso from d), 'urgente'), 'alta', '7. Repetir la misma prioridad no suma historial...');
 select pg_temp.vuelve_a_postgres();
 select is((select count(*)::int from public.historial_prioridad where caso_id = (select caso from d)), 3, '8. ...porque no cambió');
 
 select pg_temp.como('coordinador@rptech.test');
-select throws_ok($$ select public.cambiar_prioridad((select caso from d), 'alta') $$, '22023', null, '9. Solo normal o urgente');
+select throws_ok($$ select public.cambiar_prioridad((select caso from d), 'muy alta') $$, '22023', null, '9. Solo los niveles de la lista');
 select pg_temp.como('tecnico1@rptech.test');
 select throws_ok($$ select public.cambiar_prioridad((select hoy from d), 'urgente') $$, '42501', null, '10. El técnico no la cambia');
 select pg_temp.como('consulta@rptech.test');
@@ -89,11 +89,12 @@ select is((select count(*)::int from public.ciudades c join public.empresas e on
            where e.nombre = 'Empresa Ciudades Prueba' and c.nombre = 'Lima'), 1, '16. Una empresa nueva nace con Lima');
 
 select pg_temp.como('gerente@rptech.test');
-insert into public.ciudades (nombre) values ('Ica');
-select is((select count(*)::int from public.ciudades where nombre = 'Ica' and empresa_id = (select rp from d) and not pide_distrito), 1,
-  '17. El gerente amplía el catálogo con Ica');
+-- S6-T03: Ica ya viene en la lista de provincias; el gerente amplía con otra ciudad.
+insert into public.ciudades (nombre) values ('Leticia');
+select is((select count(*)::int from public.ciudades where nombre = 'Leticia' and empresa_id = (select rp from d) and not pide_distrito), 1,
+  '17. El gerente amplía el catálogo con otra ciudad');
 select pg_temp.como('coordinador@rptech.test');
-select throws_ok($$ insert into public.ciudades (nombre) values ('Arequipa') $$, '42501', null, '18. El coordinador no amplía el catálogo');
+select throws_ok($$ insert into public.ciudades (nombre) values ('Quito') $$, '42501', null, '18. El coordinador no amplía el catálogo');
 
 -- Direcciones nuevas (las crea el coordinador, como hoy).
 create temp table cl on commit drop as select id from public.clientes where empresa_id = (select rp from d) order by razon_social limit 1;

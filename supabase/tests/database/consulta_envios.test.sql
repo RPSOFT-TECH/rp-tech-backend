@@ -44,7 +44,7 @@ insert into public.casos (canal_id, cliente_id, sede_id, contacto_id, telefono, 
 select (select id from public.canales where empresa_id = c.empresa_id and nombre = 'Llamada'), c.id,
        (select id from public.sedes where cliente_id = c.id), (select id from public.contactos where cliente_id = c.id), '987000000',
        (select id from public.equipos where cliente_id = c.id), 'No imprime',
-       (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Mantenimiento general'),
+       (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Mantenimiento'),
        (select id from public.modalidades where empresa_id = c.empresa_id and nombre = 'En el local del cliente'),
        (select id from public.modos_servicio where empresa_id = c.empresa_id and nombre = 'Facturado')
 from public.clientes c where c.razon_social = 'CONSULTA PRUEBA S.A.C.';
