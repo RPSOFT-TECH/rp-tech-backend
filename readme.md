@@ -235,6 +235,12 @@ Se asignan en `usuario_roles` con fecha de inicio (`desde`) y de fin opcional (`
 | consulta | Solo lectura (TODO: el superadmin definirá qué ve) |
 | ventas | Nada por ahora (rol inactivo) |
 
+### Prioridad y ubicación
+
+- **Prioridad** (`casos.prioridad`): `normal` o `urgente`. Se elige al crear el caso. `cambiar_prioridad(caso, prioridad)` la cambia (coordinador, gerente o superadmin), y cada cambio queda en `historial_prioridad`.
+- **Ciudad** (`ciudades`): catálogo por empresa, con Lima por defecto. El gerente lo amplía. Cada dirección (`sedes.ciudad_id`) tiene ciudad; en las que piden distrito (`pide_distrito`, Lima) el distrito es obligatorio.
+- **Ubicación** (`ubicacion_sede(sede)`): el distrito en Lima, si no la ciudad. Es lo que muestra SIMON.
+
 ### Flujo del caso
 
 El estado **solo cambia con estas funciones** (RPC). Cada cambio queda en `historial_estados` con usuario, fecha y motivo.
@@ -550,7 +556,7 @@ Además:
 
 | Función | Vista |
 |---|---|
-| `simon_vista_programacion(p_pantalla, p_fecha)` | Servicios de hoy: visitas del día, casos sin técnico y en espera, de RP-TECH y manuales según `simon_configuracion.fuente_servicios`. Cerrados y anulados nunca aparecen. |
+| `simon_vista_programacion(p_pantalla, p_fecha, p_fuente)` | Servicios de hoy: visitas del día, casos sin técnico y en espera, de RP-TECH y manuales según `p_fuente` o, sin ella, `simon_configuracion.fuente_servicios`. Al final, los próximos (visitas de otros días y manuales por agendar). Cerrados y anulados nunca aparecen. |
 | `simon_vista_puntualidad_dia(p_pantalla, p_fecha)` | Puntualidad de hoy: lista del personal, resumen, semana en curso por día y equipo técnico frente al resto. |
 | `simon_vista_puntualidad_semana(p_pantalla, p_lunes)` | Puntualidad de la semana (sin fecha, la última completa): una celda por día y a tiempo sobre días con ingreso. |
 | `simon_vista_puntualidad_mes(p_anio, p_mes)` | Puntualidad mensual: porcentaje por semana y evolución entre la primera y la última semana con datos. |

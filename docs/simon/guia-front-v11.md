@@ -235,6 +235,13 @@ await supabase.rpc('simon_ajustar_pantalla', {
 
 ---
 
+## 4b. Cambios de la v1.2 (10 de diciembre)
+
+`simon_vista_programacion` ahora trae:
+- **`prioridad`** real de cada caso (`normal` o `urgente`).
+- **`ubicacion`**: "La Victoria" en Lima, "Ica" fuera de Lima. **Usen este campo** en vez de sacar la ciudad del texto del cliente entre paréntesis (`splitClientCity`).
+- **Estado `cotizar`**, para el caso en espera por cotización, y su indicador **`indicadores.por_cotizar`**. No guarden "cotizar" en su base: lo decide RP-TECH con el motivo de espera.
+
 ## 5. Errores que devuelve RP-TECH
 
 | Código | Significa | Qué mostrar |

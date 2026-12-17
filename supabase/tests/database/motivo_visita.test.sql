@@ -46,7 +46,7 @@ select c.id as cliente_id, c.empresa_id,
   (select id from public.contactos where cliente_id = c.id) as contacto_id,
   (select id from public.equipos   where cliente_id = c.id) as equipo_id,
   (select id from public.canales        where empresa_id = c.empresa_id and nombre = 'WhatsApp') as canal_id,
-  (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Inspección y diagnóstico') as tipo_id,
+  (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Diagnóstico') as tipo_id,
   (select id from public.modalidades    where empresa_id = c.empresa_id and nombre = 'En el local del cliente') as modalidad_id,
   (select id from public.modos_servicio where empresa_id = c.empresa_id and nombre = 'Garantía del equipo') as modo_id,
   (select id from public.motivos_espera where empresa_id = c.empresa_id and nombre = 'Pieza o repuesto') as motivo_pieza,
@@ -81,7 +81,9 @@ begin
       estado_equipo = 'operativo', estado_cabezales = 'bueno', tinta = 'Original', limpieza = 'limpio',
       sistema_proteccion = 'ups', voltaje_ln = 220, voltaje_lt = 220, voltaje_nt = 1,
       firma_operador = p_reporte || '/firma-operador.png', nombre_operador_firma = 'Luis Huamán',
-      firma_cliente  = p_reporte || '/firma-cliente.png',  nombre_cliente_firma  = 'María Quispe'
+      firma_cliente  = p_reporte || '/firma-cliente.png',  nombre_cliente_firma  = 'María Quispe',
+      -- S6-T08: la causa es obligatoria para cerrar.
+      causa_id = (select c.id from public.causas c where c.empresa_id = (select empresa_id from public.reportes r where r.id = p_reporte) and c.nombre = 'Otra')
   where id = p_reporte;
   insert into public.adjuntos (reporte_id, tipo, ruta) values
     (p_reporte, 'foto_ingreso', p_reporte || '/in.jpg'), (p_reporte, 'foto_salida', p_reporte || '/out.jpg');

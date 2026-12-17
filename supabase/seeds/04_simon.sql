@@ -160,17 +160,17 @@ begin
          case when x.estado = 'en_espera' then (select id from public.motivos_espera where empresa_id = v_rp order by orden limit 1) end,
          x.posventa, null
   from (values
-    (1,  0, '08:00', true,  null,                    'Mantenimiento general',    'DTF',          0, '101', 'normal',  'terminado',  true),
-    (2,  0, '09:00', true,  null,                    'Inspección y diagnóstico', 'Sublimación',  0, '102', 'urgente', 'atendiendo', false),
-    (3,  0, '10:00', false, 'Estampados Lucero',     'Perfilación de color',     'DTF',          1, '104', 'normal',  'programado', false),
+    (1,  0, '08:00', true,  null,                    'Mantenimiento',    'DTF',          0, '101', 'normal',  'terminado',  true),
+    (2,  0, '09:00', true,  null,                    'Diagnóstico', 'Sublimación',  0, '102', 'urgente', 'atendiendo', false),
+    (3,  0, '10:00', false, 'Estampados Lucero',     'Perfilación',     'DTF',          1, '104', 'normal',  'programado', false),
     (4,  0, '11:00', true,  null,                    'Instalación',              'UV cama plana',0, '103', 'normal',  'programado', false),
-    (5,  0, null,    false, 'Textiles Arcoíris',     'Perfilación de color',     'DTF',          2, null,  'normal',  'programado', false),
-    (6,  0, null,    false, 'Confecciones Andinas',  'Mantenimiento general',    'Calandra',     0, null,  'urgente', 'programado', false),
-    (7,  0, '12:00', true,  null,                    'Inspección y diagnóstico', 'Ecosolvente',  1, '105', 'normal',  'en_espera',  false),
-    (8,  0, '14:00', true,  null,                    'Entrenamiento técnico',    'DTF UV',       0, '101', 'normal',  'programado', false),
-    (9,  0, '15:00', true,  null,                    'Mantenimiento general',    'Sublimación',  0, '102', 'normal',  'programado', false),
-    (10, 0, '16:30', false, 'Gráfica Sol',           'Inspección y diagnóstico', 'Láser textil', 2, '104', 'normal',  'terminado',  false),
-    (11, -1, '10:00', true, null,                    'Mantenimiento general',    'DTF',          0, '103', 'normal',  'terminado',  true),
+    (5,  0, null,    false, 'Textiles Arcoíris',     'Perfilación',     'DTF',          2, null,  'normal',  'programado', false),
+    (6,  0, null,    false, 'Confecciones Andinas',  'Mantenimiento',    'Calandra',     0, null,  'urgente', 'programado', false),
+    (7,  0, '12:00', true,  null,                    'Diagnóstico', 'Ecosolvente',  1, '105', 'normal',  'en_espera',  false),
+    (8,  0, '14:00', true,  null,                    'Capacitación',    'DTF UV',       0, '101', 'normal',  'programado', false),
+    (9,  0, '15:00', true,  null,                    'Mantenimiento',    'Sublimación',  0, '102', 'normal',  'programado', false),
+    (10, 0, '16:30', false, 'Gráfica Sol',           'Diagnóstico', 'Láser textil', 2, '104', 'normal',  'terminado',  false),
+    (11, -1, '10:00', true, null,                    'Mantenimiento',    'DTF',          0, '103', 'normal',  'terminado',  true),
     (12, 1, '09:30', true,  null,                    'Instalación',              'Sublimación',  0, '105', 'normal',  'programado', false)
   ) as x(n, dia, hora, registrado, cliente, tipo, linea, modalidad, tec, prioridad, estado, posventa);
 end;

@@ -431,6 +431,11 @@ verify_jwt = true
 enabled = true
 verify_jwt = true
 
+# Restablecer la contraseña de una cuenta (superadmin o Gerente)
+[functions.usuarios-clave]
+enabled = true
+verify_jwt = true
+
 # Correo de prueba con el servidor de la empresa (Administración → Parámetros)
 [functions.correo-prueba]
 enabled = true
