@@ -48,8 +48,9 @@ $$;
 -- 1-5. Valores exactos
 -- ---------------------------------------------------------
 select is(pg_temp.activos('tipos_servicio'),
-  array['Inspección y diagnóstico','Instalación','Mantenimiento general','Entrenamiento técnico','Perfilación de color'],
-  'Tipos de servicio del Sprint 4');
+  -- S6-T07: los servicios de las decisiones del Sprint 6 reemplazan a los del Sprint 4.
+  array['Diagnóstico','Mantenimiento','Capacitación','Perfilación','Reparación','Instalación','Activación'],
+  'Tipos de servicio (Sprint 6)');
 select is(pg_temp.activos('modos_servicio'),
   array['Facturado','Garantía del equipo','Garantía por insumos'],
   'Modos de servicio del Sprint 4');
@@ -68,7 +69,9 @@ select is(pg_temp.activos('tintas'),
 -- y el id se conserva (los casos ya registrados lo siguen usando)
 -- ---------------------------------------------------------
 select is(
-  (select count(*)::int from public.tipos_servicio where activo and nombre in ('Mantenimiento','Capacitación')),
+  -- S6-T07: ahora los nombres que no deben quedar son los del Sprint 4.
+  (select count(*)::int from public.tipos_servicio
+    where activo and nombre in ('Mantenimiento general','Entrenamiento técnico','Inspección y diagnóstico','Perfilación de color')),
   0, 'No quedan tipos viejos activos');
 select is(
   (select count(*)::int from public.modos_servicio where activo and nombre = 'Garantía de soporte técnico'),
@@ -111,7 +114,7 @@ select lives_ok($$
          '987000000',
          (select id from public.equipos where cliente_id = c.id limit 1),
          'ZZS4 caso sin canal',
-         (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Mantenimiento general'),
+         (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Mantenimiento'),
          (select id from public.modalidades where empresa_id = c.empresa_id and nombre = 'En el local del cliente'),
          (select id from public.modos_servicio where empresa_id = c.empresa_id and nombre = 'Facturado'),
          'Prueba: el modo no importa aquí'
@@ -162,7 +165,7 @@ select throws_ok($$
          '987000000',
          (select id from public.equipos where cliente_id = c.id limit 1),
          'ZZS4 canal ajeno',
-         (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Mantenimiento general'),
+         (select id from public.tipos_servicio where empresa_id = c.empresa_id and nombre = 'Mantenimiento'),
          (select id from public.modalidades where empresa_id = c.empresa_id and nombre = 'En el local del cliente'),
          (select id from public.modos_servicio where empresa_id = c.empresa_id and nombre = 'Facturado'),
          'Prueba'
@@ -180,8 +183,8 @@ insert into public.empresas (nombre) values ('ZZ Empresa S4');
 select is(
   (select array_agg(nombre order by orden) from public.tipos_servicio
     where empresa_id = (select id from public.empresas where nombre = 'ZZ Empresa S4')),
-  array['Inspección y diagnóstico','Instalación','Mantenimiento general','Entrenamiento técnico','Perfilación de color'],
-  'Empresa nueva: tipos de servicio nuevos');
+  array['Diagnóstico','Mantenimiento','Capacitación','Perfilación','Reparación','Instalación','Activación'],
+  'Empresa nueva: tipos de servicio nuevos (Sprint 6)');
 select is(
   (select array_agg(nombre order by orden) from public.modalidades
     where empresa_id = (select id from public.empresas where nombre = 'ZZ Empresa S4')),

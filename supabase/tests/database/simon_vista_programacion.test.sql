@@ -99,7 +99,7 @@ insert into public.casos (id, empresa_id, numero, cliente_id, sede_id, contacto_
                           tipo_servicio_id, modalidad_id, modo_servicio_id, estado, motivo_espera_id,
                           motivo_anulacion, creado_en, actualizado_en)
 select k.id, (select id from e), 'PRG-' || k.cod, cl.id, gen_random_uuid(), gen_random_uuid(), '999999999', eq.id, 'Prueba',
-       (select id from public.tipos_servicio where empresa_id = (select id from e) and nombre = 'Mantenimiento general'),
+       (select id from public.tipos_servicio where empresa_id = (select id from e) and nombre = 'Mantenimiento'),
        (select id from public.modalidades where empresa_id = (select id from e) and nombre = k.modalidad),
        gen_random_uuid(), k.estado,
        (select id from public.motivos_espera where empresa_id = (select id from e) and nombre = k.motivo),
@@ -117,7 +117,7 @@ set local session_replication_role = origin;
 insert into public.simon_servicios_manuales (empresa_id, fecha, hora, cliente_texto, tipo_servicio_id, linea_id,
                                              modalidad_id, tecnico_id, prioridad, estado, posventa_pendiente)
 select (select id from e), x.fecha::date, x.hora::time, x.cliente,
-       (select id from public.tipos_servicio where empresa_id = (select id from e) and nombre = 'Perfilación de color'),
+       (select id from public.tipos_servicio where empresa_id = (select id from e) and nombre = 'Perfilación'),
        case when x.linea then (select id from public.lineas_maquina where empresa_id = (select id from e) and nombre = 'DTF') end,
        (select id from public.modalidades where empresa_id = (select id from e) and nombre = 'En nuestro local'),
        (select id from public.asistencia_personas where empresa_id = (select id from e) and nombre_corto = x.tecnico),
@@ -182,7 +182,7 @@ select is((select x - 'n' from s where x ->> 'numero_orden' = 'PRG-C2'),
                      'ubicacion', null)
   -- v1.4: nivel de prioridad, estado visible y alias del servicio.
   || jsonb_build_object('prioridad_nivel', 'media', 'estado_codigo', 'programado', 'estado_texto', 'Programado',
-                        'servicio_alias', 'Mant.', 'servicio_nombre', 'Mantenimiento general'),
+                        'servicio_alias', 'Mant.', 'servicio_nombre', 'Mantenimiento'),
   'Fila de RP-TECH con los campos del contrato (nombre corto del servicio y del técnico)');
 select is((select x ->> 'atencion' from s where x ->> 'numero_orden' = 'PRG-C4'), 'remoto', 'Atención remota');
 select is((select x ->> 'atencion' from s where x ->> 'numero_orden' = 'PRG-C3'), 'visita', 'Atención en el local del cliente');

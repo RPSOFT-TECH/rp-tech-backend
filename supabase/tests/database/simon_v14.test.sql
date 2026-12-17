@@ -30,7 +30,7 @@ select e.id as rp, (now() at time zone 'America/Lima')::date as hoy,
        (select id from public.motivos_espera m where m.empresa_id = e.id and m.nombre = 'Respuesta del cliente') as respuesta,
        (select id from public.motivos_espera m where m.empresa_id = e.id and m.nombre = 'Aprobación de cotización') as cotizacion,
        (select id from public.motivos_espera m where m.empresa_id = e.id and m.nombre = 'Otro') as otro,
-       (select id from public.tipos_servicio t where t.empresa_id = e.id and t.nombre = 'Mantenimiento general') as mant,
+       (select id from public.tipos_servicio t where t.empresa_id = e.id and t.nombre = 'Mantenimiento') as mant,
        (select razon_social from public.casos c join public.clientes cl on cl.id = c.cliente_id
          where c.empresa_id = e.id and c.estado = 'por_programar' order by c.numero limit 1) as cliente_rptech
 from public.empresas e where e.nombre = 'RP Tech Demo';
@@ -43,7 +43,7 @@ select is((select count(*)::int from public.motivos_espera m join public.empresa
             where e.nombre = 'Empresa V14' and m.nombre = 'Respuesta del cliente'), 1, '2. Una empresa nueva también');
 select is((select alias from public.tipos_servicio where id = (select mant from d)), 'Mant.', '3. Mantenimiento general es Mant.');
 select is((select string_agg(alias, ',' order by orden) from public.tipos_servicio where empresa_id = (select rp from d)),
-  'Diag.,Inst.,Mant.,Capac.,Perfil.', '4. Todos los servicios tienen su alias');
+  'Diag.,Mant.,Capac.,Perfil.,Repar.,Inst.,Activ.', '4. Todos los servicios tienen su alias (S6-T07: siete servicios)');
 
 -- 5-7. Niveles
 select is(public.simon_nivel_prioridad('urgente') || ',' || public.simon_nivel_prioridad('normal'), 'alta,media',
@@ -87,7 +87,7 @@ select is((select x ->> 'estado_codigo' || ' / ' || (x ->> 'estado_texto') || ' 
 select is((select x ->> 'estado_codigo' || ' / ' || (x ->> 'estado_texto') from s where x ->> 'cliente' = 'V14 Otro'),
   'en_espera / En espera', '13. Otro motivo de espera queda En espera');
 select is((select x ->> 'servicio_alias' || ' / ' || (x ->> 'servicio_nombre') from s where x ->> 'cliente' = 'V14 Critica'),
-  'Mant. / Mantenimiento general', '14. Alias para la TV y nombre completo para la PC');
+  'Mant. / Mantenimiento', '14. Alias para la TV y nombre completo para la PC');
 select ok((select (x ->> 'n')::int from s where x ->> 'cliente' = 'V14 Critica')
           < all (select (y ->> 'n')::int from v, jsonb_array_elements(r -> 'servicios') y
                  where y ->> 'prioridad_nivel' <> 'critica' and y ->> 'estado' <> 'terminado'
