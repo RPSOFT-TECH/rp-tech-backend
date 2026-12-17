@@ -1,0 +1,36 @@
+# RPT-S6-T20: las pruebas pgTAP corren en cada pull request a main.
+# main se protege exigiendo que este check ("Pruebas de la base") pase.
+name: Pruebas de la base
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pruebas-base-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pgtap:
+    name: Pruebas de la base
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      # Solo la base: migraciones y seeds desde cero (supabase/config.toml).
+      - name: Levantar la base local
+        run: supabase db start
+
+      - name: Instalar desde cero (migraciones y seeds)
+        run: supabase db reset
+
+      - name: Pruebas pgTAP
+        run: supabase test db
