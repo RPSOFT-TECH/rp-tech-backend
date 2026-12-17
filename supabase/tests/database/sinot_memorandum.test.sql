@@ -94,11 +94,15 @@ from public.asistencia_personas p
 where p.empresa_id = (select id from e) and p.codigo_huellero = 'M01';
 
 create temp table m on commit drop as
-select gen_random_uuid() as memo_id, gen_random_uuid() as memo2_id, gen_random_uuid() as memo3_id,
+select gen_random_uuid() as memo_id,
+       gen_random_uuid() as memo2_id,
+       gen_random_uuid() as memo3_id,
+       (select id from auth.users
+         where email = 'gerente-memo@sinot.test') as gerente_id,
        (select id from public.asistencia_personas
-         where empresa_id = (select id from e) and codigo_huellero = 'M01') as persona_id;
+         where empresa_id = (select id from e)
+           and codigo_huellero = 'M01') as persona_id;
 grant select on m to authenticated;
-
 -- Tardanza que origin? el memor?ndum (tercera del periodo).
 insert into public.sinot_tardanzas (
   empresa_id, persona_id, fecha, hora_ingreso, minutos, tramo, en_cliente, periodo, vez, accion, estado
@@ -224,7 +228,7 @@ select is(
 
 select is(
   (select validado_por from public.sinot_memorandums where id = (select memo_id from m)),
-  (select id from auth.users where email = 'gerente-memo@sinot.test'),
+  (select gerente_id from m),
   'La validación guarda al Gerente Técnico');
 
 select is(
@@ -236,7 +240,7 @@ select ok(
     select 1 from public.sinot_eventos
      where registro_id = (select memo_id from m)
        and accion = 'memorandum_por_imprimir'
-       and usuario_id = (select id from auth.users where email = 'gerente-memo@sinot.test')
+       and usuario_id = (select gerente_id from m)
   ), 'El cambio a Por imprimir queda en sinot_eventos con su usuario');
 
 select ok(
