@@ -460,6 +460,25 @@ verify_jwt = false
 enabled = true
 verify_jwt = false
 
+# Ingesta de marcaciones SINOT desde el agente local (docs/contrato-sinot.md).
+# verify_jwt = false porque el agente se autentica con SINOT_INGESTA_CLAVE
+# (cabecera x-sinot-clave).
+[functions.sinot-marcaciones]
+enabled = true
+verify_jwt = false
+
+# Memorándum por tardanzas en PDF (SINOT-S1-T10). La llama la app con la
+# sesión del Gerente Técnico, que valida y deja el documento Por imprimir.
+[functions.sinot-memorandum-pdf]
+enabled = true
+verify_jwt = true
+
+# Impresión en recepción (SINOT-S1-T11, contrato 2). verify_jwt = false
+# porque el agente se autentica con SINOT_IMPRESION_CLAVE (x-sinot-clave).
+[functions.sinot-impresion]
+enabled = true
+verify_jwt = false
+
 # ---------------------------------------------------------------------------
 # Ajustes por proyecto en la nube. "npx supabase config push --remote=<ref>"
 # toma lo de arriba y, encima, lo del bloque cuyo project_id coincide.

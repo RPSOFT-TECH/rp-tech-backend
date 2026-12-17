@@ -1,0 +1,5 @@
+﻿.env
+estado_sinot.json
+__pycache__/
+*.pyc
+.pytest_cache/
