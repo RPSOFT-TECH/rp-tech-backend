@@ -34,15 +34,17 @@ POST https://{proyecto}.supabase.co/functions/v1/sinot-marcaciones
 ### 2.2 Autenticación
 
 Cabecera `x-sinot-clave` con la clave propia del agente (entregada por
-Coordinación, nunca publicada).
+Coordinación, nunca publicada). Se acepta `Authorization: Bearer <clave>` solo
+como legado cuando `x-sinot-clave` no está presente.
 
-Clave incorrecta: `401 {"ok":false,"error":"no_autorizado"}`.
+Clave incorrecta o ausente: `401 {"ok":false,"error":"no_autorizado"}`.
 
 ### 2.3 Alcance de empresa
 
-Cabecera `x-empresa-id` con el UUID de la empresa. El valor debe coincidir con
-la variable de entorno `SINOT_EMPRESA_ID` de la función; distinta empresa →
-`403 {"ok":false,"error":"empresa_no_autorizada"}`.
+La empresa queda fijada por la variable de entorno `SINOT_EMPRESA_ID` en el
+servidor. Si el agente envía la cabecera opcional `x-empresa-id`, debe ser un
+UUID válido y coincidir con `SINOT_EMPRESA_ID`; en caso contrario →
+`403 {"ok":false,"error":"empresa_no_autorizada","mensaje":"x-empresa-id no coincide con la empresa del agente"}`.
 
 ### 2.4 Cuerpo
 
@@ -54,7 +56,7 @@ la variable de entorno `SINOT_EMPRESA_ID` de la función; distinta empresa →
     {
       "id_biotime": 15873,
       "codigo": "3",
-      "nombre": "Ramos/Luis",
+      "nombre": "Persona/Ejemplo",
       "fecha_hora": "2026-12-07 08:52:14",
       "tipo": "0",
       "terminal": "K14"
@@ -63,37 +65,53 @@ la variable de entorno `SINOT_EMPRESA_ID` de la función; distinta empresa →
 }
 ```
 
-Campos obligatorios:
+Campos del cuerpo:
 
-| Campo | Descripción |
-| --- | --- |
-| `agente` | Identificador legible del agente (no se valida contra base). |
-| `enviado_en` | Timestamp ISO-8601 con zona. |
-| `marcaciones` | Arreglo de 1 a 500 marcaciones por ciclo. |
+| Campo | Obligatorio | Descripción |
+| --- | :---: | --- |
+| `agente` | Sí | Identificador legible del agente (texto no vacío). |
+| `marcaciones` | Sí | Arreglo de **1 a 500** marcaciones por ciclo. |
+| `enviado_en` | No | Timestamp ISO-8601 con zona (se devuelve como eco en la respuesta). |
+| `procesar_automatico` | No | Booleano (por defecto `true`); si es `false`, omite `sinot_procesar`. |
+
+> **`lote_id` lo genera el servidor** (`crypto.randomUUID()`) al recibir el envío
+> y lo devuelve en la respuesta; el agente no necesita enviarlo en el cuerpo.
 
 Campos por marcación:
 
 | Campo | Descripción |
 | --- | --- |
-| `id_biotime` | Identificador de la marcación en BioTime. Con él no se duplica un reenvío. Debe ser numérico. |
-| `codigo` | Código del huellero. |
-| `nombre` | Nombre registrado en BioTime (se usa para crear personas nuevas; puede contener `/`). |
-| `fecha_hora` | Hora local de Lima, sin zona: `YYYY-MM-DD HH:MM:SS`. |
-| `tipo` | Valor de `punch_state` de BioTime, sin interpretación. |
-| `terminal` | Terminal / PC de recepción (p. ej. `K14`). |
+| `id_biotime` | Identificador numérico de la marcación en BioTime (`^\d+$`). Garantiza deduplicación en reenvíos. |
+| `codigo` | Código del huellero (1 a 20 caracteres). |
+| `nombre` | Nombre registrado en BioTime (opcional; se usa para crear personas nuevas en estado `por_revisar`). |
+| `fecha_hora` | Hora local de Lima, sin zona: `YYYY-MM-DD HH:MM:SS` (no puede ser posterior a hoy en Lima). |
+| `tipo` | Valor de `punch_state` de BioTime, sin interpretación (opcional). |
+| `terminal` | Terminal / PC de recepción, p. ej. `K14` (opcional). |
 
-### 2.5 Lotes
+### 2.5 Lotes y comportamiento ante lotes parciales
 
-- Cada ciclo envía las marcaciones de los últimos 3 días.
-- La carga inicial va desde el 1 de noviembre.
-- El lote tiene que venir con `lote_id` único; el reenvío del mismo lote no
-  inserta duplicados.
+- El agente parte los envíos en lotes de hasta **500 marcaciones** (validado en
+  el agente y en el servidor).
+- La deduplicación por marcación se aplica en `asistencia_marcaciones` por
+  `(empresa_id, id_externo)` y `(persona_id, fecha, hora)`; un reenvío no
+  inserta duplicados y se contabiliza en `repetidas`.
+- **Lotes parciales:** en el servidor, una fila inválida no aborta el lote
+  completo: las filas válidas se insertan y las inválidas se informan en
+  `errores`. Sin embargo, el agente BioTime (`enviar_sinot.py`) **exige que
+  `ok === true`, que `errores` sea una lista válida y que `errores` esté vacía
+  (`[]`)** para avanzar `ultimo_id_biotime`. Si hay errores individuales o falta
+  la lista `errores`, el agente detiene el ciclo con código `1` sin avanzar el
+  estado; al corregir el registro y reintentar, las filas ya aceptadas se
+  reportan en `repetidas` sin duplicarse.
 
-### 2.6 Respuesta
+### 2.6 Respuesta y códigos HTTP (`sinot-marcaciones`)
 
 ```json
 {
   "ok": true,
+  "lote_id": "550e8400-e29b-41d4-a716-446655440000",
+  "agente": "RECEPCION-01",
+  "enviado_en": "2026-12-07T10:20:00-05:00",
   "recibidas": 120,
   "insertadas": 7,
   "repetidas": 113,
@@ -106,17 +124,30 @@ Campos por marcación:
 
 | Campo | Significado |
 | --- | --- |
+| `lote_id` | UUID generado por el servidor y registrado en `asistencia_importaciones`. |
 | `recibidas` | Marcaciones que el agente envió en el lote. |
-| `insertadas` | Marcaciones nuevas grabadas. |
-| `repetidas` | Marcaciones ya existentes (misma `id_biotime` del mismo ciclo o anterior). |
-| `personas_nuevas` | Personas nuevas detectadas durante el lote. |
-| `errores` | Lista por ítem: `indice` (posición dentro de `marcaciones`) y `motivo`. |
+| `insertadas` | Marcaciones nuevas grabadas (`origen = 'huellero'`). |
+| `repetidas` | Marcaciones ya existentes (misma `id_biotime` o misma persona/fecha/hora). |
+| `personas_nuevas` | Personas nuevas creadas en estado `por_revisar`. |
+| `errores` | Lista siempre presente (`[]` si todo fue válido) con `{ indice, motivo }` (índice base 0). |
 
-Errores por ítem usuales: `fecha_hora inválida`, `hora inválida`, `fecha fuera de
-rango`, `persona_no_encontrada`, `id_biotime faltante`, `codigo_huellero_faltante`.
+Motivos reales emitidos por `sinot_ingestar_marcaciones`:
+- `formato de marcación inválido`
+- `id_biotime faltante` / `id_biotime inválido`
+- `código del huellero faltante` / `código del huellero inválido`
+- `fecha_hora inválida`
+- `fecha posterior a hoy en Lima`
 
-Errores de payload (`422`): cuerpo sin JSON, `lote_id` no UUID, `marcaciones`
-vacío o mayor a 500.
+Códigos HTTP de error de `sinot-marcaciones`:
+
+| HTTP | `error` | Cuándo |
+| :---: | --- | --- |
+| `400` | `json_invalido` | `Content-Type` no es `application/json` o el cuerpo no es un objeto JSON válido. |
+| `401` | `no_autorizado` | Falta `x-sinot-clave` (o legado `Bearer`) o la clave no coincide. |
+| `403` | `empresa_no_autorizada` | `x-empresa-id` no es UUID válido o no coincide con `SINOT_EMPRESA_ID`. |
+| `405` | `metodo_no_permitido` | Método distinto de `POST`. |
+| `422` | `payload_invalido` | Falta `agente`, o `marcaciones` está vacío o supera 500 elementos. |
+| `500` | `error_interno` / `error_procesamiento` | Faltan variables del servidor o falló la RPC `sinot_ingestar_marcaciones`. |
 
 ## 3. Contrato 2 — Documentos por imprimir
 
@@ -129,7 +160,8 @@ POST https://{proyecto}.supabase.co/functions/v1/sinot-impresion
 
 Ambas con la cabecera `x-sinot-clave`.
 
-Clave incorrecta: `401 {"ok":false,"error":"no_autorizada"}`.
+Clave incorrecta o ausente: `401 {"ok":false,"error":"no_autorizado"}`.
+Método distinto de `GET`/`POST`: `405 {"ok":false,"error":"metodo_no_permitido"}`.
 
 ### 3.2 `GET` — Lista de documentos en estado `por_imprimir`
 
@@ -147,7 +179,7 @@ Respuesta:
       "expira_en": 600,
       "sha256": "...",
       "copias": 1,
-      "persona": "Sebastián",
+      "persona": "Trabajador",
       "intentos": 0
     }
   ]
@@ -159,6 +191,7 @@ Respuesta:
   `<empresa_id>/<numero>.pdf`.
 - El agente comprueba la huella SHA-256 antes de imprimir.
 - Los documentos con error de impresión no salen de la lista.
+- Error en listado: `500 {"ok":false,"error":"error_listado","detalle":"..."}`.
 
 ### 3.3 `POST` — Confirmación del resultado
 
@@ -179,14 +212,30 @@ Respuesta:
 
 Con `resultado: "error"` se exige `detalle` (máx. 500 caracteres).
 
-Errores: `id_invalido` (`400`), `resultado_invalido` (`400`),
-`detalle_requerido` (`400`), `detalle_largo` (`400`),
-`no_encontrado` (`404`), `estado_invalido` / `sin_pdf` (`409`).
+Códigos HTTP de error de `sinot-impresion`:
+- `400`: `json_invalido`, `id_invalido`, `resultado_invalido`, `detalle_requerido`, `detalle_largo`.
+- `401`: `no_autorizado`.
+- `404`: `no_encontrado`.
+- `405`: `metodo_no_permitido`.
+- `409`: `estado_invalido`, `sin_pdf`.
+- `500`: `error_interno`, `error_listado`, `error_confirmacion`.
 
 ### 3.4 Regla de no reimpresión
 
 Un documento confirmado como `impreso` nunca vuelve a la lista. Un documento con
 error vuelve al ciclo siguiente para reintentar.
+
+### 3.5 Edge Function `sinot-memorandum-pdf` (validación por Gerencia)
+
+`POST /functions/v1/sinot-memorandum-pdf` con `Authorization: Bearer <jwt_gerente>` y cuerpo `{"memorandum_id":"<uuid>"}`.
+Devuelve `200 {"ok":true, ..., "url":"<signed_url_10min>"}`. Sus errores devuelven `{"error":"<mensaje>"}` (sin campo `ok`):
+- `400`: cuerpo no JSON o `memorandum_id` inválido.
+- `401`: sesión ausente o inválida (`Inicia sesión`).
+- `403`: rol distinto de `superadmin` / `gerente`.
+- `404`: memorándum no encontrado.
+- `405`: método distinto de `POST`.
+- `409`: el memorándum ya no está en estado `por_validar` o fallo al registrar validación.
+- `500`: variables faltantes o error al generar/subir el PDF.
 
 ## 4. Modelo de datos SINOT
 

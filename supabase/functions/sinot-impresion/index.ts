@@ -46,26 +46,28 @@ function mismaClave(a: string, b: string): boolean {
   for (let i = 0; i < max; i++) {
     dif |= (x[i] ?? 0) ^ (y[i] ?? 0);
   }
-  return dif === 0;
+  return dif === 0 && y.length > 0;
 }
 
 const URL_SB = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICIO = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY") ?? "";
 const CLAVE = (Deno.env.get("SINOT_IMPRESION_CLAVE") ?? "").trim();
-const EMPRESA = (Deno.env.get("SINOT_IMPRESION_EMPRESA_ID") ?? "").trim();
+const EMPRESA = (Deno.env.get("SINOT_IMPRESION_EMPRESA_ID") ?? Deno.env.get("SINOT_EMPRESA_ID") ?? "").trim();
 
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method !== "GET" && req.method !== "POST") {
     return json({ ok: false, error: "metodo_no_permitido" }, 405);
   }
 
-  if (!URL_SB || !SERVICIO || !CLAVE || !UUID.test(EMPRESA)) {
-    return json({ ok: false, error: "error_interno" }, 500);
-  }
-
   const clave = (req.headers.get("x-sinot-clave") ?? "").trim();
   if (!clave || !mismaClave(clave, CLAVE)) {
+    if (!CLAVE) console.error("sinot-impresion: falta configurar SINOT_IMPRESION_CLAVE");
     return json({ ok: false, error: "no_autorizado" }, 401);
+  }
+
+  if (!URL_SB || !SERVICIO || !UUID.test(EMPRESA)) {
+    console.error("sinot-impresion: faltan SUPABASE_URL, clave de servicio o SINOT_IMPRESION_EMPRESA_ID");
+    return json({ ok: false, error: "error_interno" }, 500);
   }
 
   const admin = createClient(URL_SB, SERVICIO, {

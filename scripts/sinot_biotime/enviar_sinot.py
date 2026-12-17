@@ -17,7 +17,7 @@ from pathlib import Path
 
 from biotime_reader import cargar_estado, guardar_estado, leer_desde_csv, leer_odbc, leer_sqlite
 from mapper import construir_payload, mapear_lote, partir_en_lotes
-from sender import enviar_lote
+from sender import enviar_lote, resumir_respuesta_error
 
 
 def _env_bool(nombre: str, default: bool = False) -> bool:
@@ -123,14 +123,30 @@ def main(argv: list[str] | None = None) -> int:
             continue
 
         if not res.ok:
-            print(f"ERROR lote {i}: {res.error} status={res.status} respuesta={res.respuesta}", file=sys.stderr)
+            resumen = resumir_respuesta_error(res.respuesta)
+            print(f"ERROR lote {i}: {res.error} status={res.status} resumen={resumen}", file=sys.stderr)
             print("Se detiene el envío para no perder trazabilidad. El estado NO avanzó para este lote.", file=sys.stderr)
             return 1
 
         # Contrato real: respuesta ok
-        respuesta = res.respuesta or {}
+        respuesta = res.respuesta if isinstance(res.respuesta, dict) else {}
         if respuesta.get("ok") is not True:
-            print(f"ERROR lote {i}: respuesta sin ok=true: {respuesta}", file=sys.stderr)
+            resumen = resumir_respuesta_error(respuesta)
+            print(f"ERROR lote {i}: respuesta sin ok=true: {resumen}", file=sys.stderr)
+            print("Se detiene el envío para no perder trazabilidad. El estado NO avanzó para este lote.", file=sys.stderr)
+            return 1
+
+        errores = respuesta.get("errores")
+        if not isinstance(errores, list):
+            resumen = resumir_respuesta_error(respuesta)
+            print(f"ERROR lote {i}: respuesta sin lista válida de errores: {resumen}", file=sys.stderr)
+            print("Se detiene el envío para no perder trazabilidad. El estado NO avanzó para este lote.", file=sys.stderr)
+            return 1
+
+        if len(errores) > 0:
+            resumen = resumir_respuesta_error(respuesta)
+            print(f"ERROR lote {i}: lote con {len(errores)} error(es) individuales: {resumen}", file=sys.stderr)
+            print("Se detiene el envío para no perder trazabilidad. El estado NO avanzó para este lote.", file=sys.stderr)
             return 1
 
         max_id_lote = max(int(x["id_biotime"]) for x in lote)
@@ -142,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"OK lote {i}: recibidas={respuesta.get('recibidas')} insertadas={respuesta.get('insertadas')} "
             f"repetidas={respuesta.get('repetidas')} personas_nuevas={respuesta.get('personas_nuevas')} "
-            f"errores={len(respuesta.get('errores') or [])} | ultimo_id_biotime={max_id_enviado}"
+            f"errores={len(errores)} | ultimo_id_biotime={max_id_enviado}"
         )
 
     if dry_run:
