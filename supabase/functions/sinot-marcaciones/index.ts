@@ -61,6 +61,7 @@ const json = (cuerpo: unknown, status = 200) =>
   });
 
 function mismaClave(a: string, b: string): boolean {
+  if (!a || !b) return false;
   const x = new TextEncoder().encode(a);
   const y = new TextEncoder().encode(b);
   let dif = x.length ^ y.length;
@@ -71,12 +72,52 @@ function mismaClave(a: string, b: string): boolean {
   return dif === 0;
 }
 
+function sugerirNombres(nombreRaw: string, codigo: string): {
+  nombre_mostrar: string;
+  nombre_corto: string;
+  nombre_huellero: string | null;
+} {
+  const original = nombreRaw.trim();
+  const base = original.includes("/")
+    ? (() => {
+      const [apellido, ...resto] = original.split("/");
+      return `${resto.join(" ")} ${apellido}`;
+    })()
+    : original;
+  const limpio = base.replaceAll("/", " ").replace(/\s+/g, " ").trim();
+
+  if (limpio.length >= 2) {
+    const formateado = limpio
+      .toLowerCase()
+      .split(" ")
+      .filter(Boolean)
+      .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+      .join(" ");
+    const nombreMostrar = formateado.slice(0, 80).trim();
+    if (nombreMostrar.length >= 2) {
+      const primeraPalabra = nombreMostrar.split(" ")[0] || nombreMostrar;
+      return {
+        nombre_mostrar: nombreMostrar,
+        nombre_corto: primeraPalabra.slice(0, 30),
+        nombre_huellero: original ? original.slice(0, 120) : null,
+      };
+    }
+  }
+
+  const codigoSeguro = codigo.replaceAll("/", "-").trim() || "SinCodigo";
+  return {
+    nombre_mostrar: `Persona ${codigoSeguro}`.slice(0, 80).trim(),
+    nombre_corto: codigoSeguro.slice(0, 30),
+    nombre_huellero: original ? original.slice(0, 120) : null,
+  };
+}
+
 const URL_SB = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICIO = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY") ?? "";
 const CLAVE = (Deno.env.get("SINOT_INGESTA_CLAVE") ?? Deno.env.get("SINOT_INGESTA_TOKEN") ?? "").trim();
 const EMPRESA = (Deno.env.get("SINOT_EMPRESA_ID") ?? "").trim();
 
-function validar(m: MarcacionItem, indice: number): { ok: true; valor: MarcacionInterna } | { ok: false; motivo: string } {
+function validar(m: MarcacionItem): { ok: true; valor: MarcacionInterna } | { ok: false; motivo: string } {
   const idExterno = String(m?.id_biotime ?? "").trim();
   const codigo = String(m?.codigo ?? "").trim();
   const fechaHora = String(m?.fecha_hora ?? "").trim();
@@ -94,7 +135,7 @@ function validar(m: MarcacionItem, indice: number): { ok: true; valor: Marcacion
   const [, anio, mes, dia, hora, minu, seg] = mfe;
   const fecha = `${anio}-${mes}-${dia}`;
   const ahora = new Date(
-    Number(anio), Number(mes) - 1, Number(dia), Number(hora), Number(minu), Number(seg),
+    Date.UTC(Number(anio), Number(mes) - 1, Number(dia), Number(hora), Number(minu), Number(seg)),
   );
   if (
     ahora.getUTCFullYear() !== Number(anio) ||
@@ -114,8 +155,8 @@ function validar(m: MarcacionItem, indice: number): { ok: true; valor: Marcacion
       codigo_huellero: codigo,
       fecha,
       hora: `${hora}:${minu}:${seg}`,
-      tipo_original: m?.tipo ?? null,
-      terminal: m?.terminal ?? null,
+      tipo_original: m?.tipo !== null && m?.tipo !== undefined ? String(m.tipo).trim() || null : null,
+      terminal: m?.terminal !== null && m?.terminal !== undefined ? String(m.terminal).trim() || null : null,
     },
   };
 }
@@ -186,13 +227,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
   });
 
   // Personas nuevas detectadas en el lote: se registran como por_revisar.
-  const codigos = Array.from(
-    new Set(
-      marcaciones
-        .map((m) => String(m?.codigo ?? "").trim())
-        .filter((c) => c && c.length <= 20),
-    ),
-  );
+  const nombrePorCodigo = new Map<string, string>();
+  for (const m of marcaciones) {
+    const codigo = String(m?.codigo ?? "").trim();
+    if (!codigo || codigo.length > 20) continue;
+    const nombre = String(m?.nombre ?? "").trim();
+    if (!nombrePorCodigo.has(codigo) || (!nombrePorCodigo.get(codigo) && nombre)) {
+      nombrePorCodigo.set(codigo, nombre);
+    }
+  }
+  const codigos = Array.from(nombrePorCodigo.keys());
   let personasNuevas = 0;
   if (codigos.length > 0) {
     const { data: existentes, error: errorPersonas } = await supabase
@@ -206,10 +250,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const conocidos = new Set<string>((existentes ?? []).map((p) => p.codigo_huellero));
     for (const codigo of codigos) {
       if (conocidos.has(codigo)) continue;
+      const nombres = sugerirNombres(nombrePorCodigo.get(codigo) ?? "", codigo);
       const { error: errorCrear } = await supabase.from("asistencia_personas").insert({
         empresa_id: empresaId,
-        nombre_mostrar: `Persona ${codigo}`,
-        nombre_corto: codigo,
+        nombre_mostrar: nombres.nombre_mostrar,
+        nombre_corto: nombres.nombre_corto,
+        nombre_huellero: nombres.nombre_huellero,
         codigo_huellero: codigo,
         area: "por_confirmar",
         cargo: null,
@@ -217,6 +263,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         aplica_reglamento: true,
       });
       if (errorCrear) {
+        if (errorCrear.code === "23505") continue;
         return json({ ok: false, error: "error_personas", detalle: errorCrear.message }, 500);
       }
       personasNuevas += 1;
@@ -225,13 +272,37 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const errores: ErrorItem[] = [];
   const validas: MarcacionInterna[] = [];
+  const indicesPorIdExterno = new Map<string, number[]>();
   marcaciones.forEach((m, i) => {
-    const r = validar(m ?? {}, i + 1);
-    if (r.ok) validas.push(r.valor);
-    else errores.push({ indice: i + 1, motivo: r.motivo });
+    const indice = i + 1;
+    const r = validar(m ?? {});
+    if (r.ok) {
+      validas.push(r.valor);
+      const lista = indicesPorIdExterno.get(r.valor.id_externo) ?? [];
+      lista.push(indice);
+      indicesPorIdExterno.set(r.valor.id_externo, lista);
+    } else {
+      errores.push({ indice, motivo: r.motivo });
+    }
   });
 
-  const { data, error: rpcErr } = await supabase.rpc("sinot_ingresar_marcaciones", {
+  if (validas.length === 0) {
+    return json({
+      ok: true,
+      lote_id: null,
+      empresa_id: empresaId,
+      agente: agent,
+      enviado_en: enviadoEn,
+      recibidas: marcaciones.length,
+      insertadas: 0,
+      repetidas: 0,
+      personas_nuevas: personasNuevas,
+      errores,
+      procesado_en: null,
+    });
+  }
+
+  const { data, error: rpcErr } = await supabase.rpc("sinot_ingestar_marcaciones", {
     p_empresa_id: empresaId,
     p_lote_id: crypto.randomUUID(),
     p_marcaciones: validas,
@@ -245,6 +316,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const res = (data ?? {}) as Record<string, unknown>;
   const insertadas = Number(res?.insertadas ?? 0);
   const repetidas = Number(res?.duplicadas ?? 0);
+  const detalleErrores = Array.isArray(res?.detalle_errores)
+    ? (res.detalle_errores as Array<{ id_externo?: string | null; codigo?: string; mensaje?: string }>)
+    : [];
+  for (const det of detalleErrores) {
+    const idExt = String(det?.id_externo ?? "");
+    const indices = indicesPorIdExterno.get(idExt);
+    const indice = indices && indices.length > 0 ? indices.shift()! : 0;
+    errores.push({
+      indice,
+      motivo: det?.codigo || det?.mensaje || "error_marcacion",
+    });
+  }
+  errores.sort((a, b) => a.indice - b.indice);
 
   return json({
     ok: true,
@@ -252,7 +336,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     empresa_id: (res?.empresa_id as string) ?? empresaId,
     agente: agent,
     enviado_en: enviadoEn,
-    recibidas: insertadas + repetidas + errores.length,
+    recibidas: marcaciones.length,
     insertadas,
     repetidas,
     personas_nuevas: personasNuevas,

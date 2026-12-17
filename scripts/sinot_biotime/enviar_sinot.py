@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Envía marcaciones de BioTime a SINOT (contrato real sinot-marcaciones).
 
 Uso:
@@ -71,9 +71,17 @@ def _leer_marcaciones(args: argparse.Namespace, ultimo_id: int):
     )
 
 
+def _resolver_env(ruta_arg: str) -> Path:
+    ruta = Path(ruta_arg)
+    if ruta.exists() or ruta_arg != ".env":
+        return ruta
+    junto_al_script = Path(__file__).resolve().parent / ".env"
+    return junto_al_script if junto_al_script.exists() else ruta
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv or sys.argv[1:])
-    cargar_dotenv(args.env)
+    cargar_dotenv(_resolver_env(args.env))
 
     dry_run = args.dry_run or _env_bool("MODO_PRUEBA", False)
     url = os.getenv("SINOT_URL", "").strip()
