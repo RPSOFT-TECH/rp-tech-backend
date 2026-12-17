@@ -32,7 +32,7 @@ const ETQ: Record<string, Record<string, string>> = {
   estado_cabezales: { bueno: "Bueno", regular: "Regular", malo: "Malo" },
   sistema_proteccion: { estabilizador: "Estabilizador", ups: "UPS", otro: "Otro" },
   tipo: { venta: "Venta", descarte: "Descarte", garantia: "Garantía" },
-  resultado: { resuelto: "Resuelto", pendiente: "Pendiente" },
+  resultado: { resuelto: "Resuelto", parcial: "Parcial", pendiente: "Pendiente" },
 };
 
 // Las fuentes estándar solo tienen el juego WinAnsi: se reemplaza lo demás.
@@ -325,10 +325,16 @@ export async function generarPdf(d: DatosPdf): Promise<Uint8Array> {
   // ---- Procedimiento, conclusión y recomendaciones ----
   if (H.recuadro("Procedimiento", txt(r.procedimiento), top, 122)) anexo.push({ titulo: "Procedimiento", texto: txt(r.procedimiento) });
   top += 128;
-  const conclusion = [txt(r.conclusion), r.resultado === "pendiente" && r.requerimiento ? `Se requiere: ${txt(r.requerimiento)}` : ""].filter(Boolean).join(" ");
+  // S6-T08: causa y resultado en el PDF; con Parcial va la limitación.
+  const conclusion = [
+    r.causas?.nombre ? `Causa: ${txt(r.causas.nombre)}.` : "",
+    txt(r.conclusion),
+    r.resultado === "pendiente" && r.requerimiento ? `Se requiere: ${txt(r.requerimiento)}` : "",
+    r.resultado === "parcial" && r.requerimiento ? `Limitación: ${txt(r.requerimiento)}` : "",
+  ].filter(Boolean).join(" ");
   if (H.recuadro("Conclusión", conclusion, top, 36)) anexo.push({ titulo: "Conclusión", texto: conclusion });
   if (ETQ.resultado[r.resultado]) {
-    H.texto(ETQ.resultado[r.resultado].toUpperCase(), M + 9, top + 28, 7.5, fb, r.resultado === "resuelto" ? rgb(0.13, 0.5, 0.3) : ROJO);
+    H.texto(ETQ.resultado[r.resultado].toUpperCase(), M + 9, top + 28, 7.5, fb, r.resultado === "resuelto" ? rgb(0.13, 0.5, 0.3) : r.resultado === "parcial" ? rgb(0.72, 0.45, 0.05) : ROJO);
   }
   top += 42;
   if (H.recuadro("Recomendaciones", txt(r.recomendaciones), top, 36)) anexo.push({ titulo: "Recomendaciones", texto: txt(r.recomendaciones) });

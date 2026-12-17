@@ -166,6 +166,7 @@ begin
         sistema_proteccion = 'estabilizador', voltaje_ln = 220, voltaje_lt = 220, voltaje_nt = 1,
         operador = 'Operador de turno', procedimiento = k.procedimiento, conclusion = k.conclusion,
         recomendaciones = k.recomendaciones,
+        causa_id = (select ca.id from public.causas ca join public.reportes rr on rr.empresa_id = ca.empresa_id where rr.id = v_rep and ca.nombre = 'Desgaste normal de una pieza'),
         firma_operador = v_rep || '/firma-operador.png', nombre_operador_firma = 'Operador de turno',
         firma_cliente = v_rep || '/firma-cliente.png',
         nombre_cliente_firma = (select contactos.nombre from public.casos join public.contactos on contactos.id = casos.contacto_id where casos.id = v_caso)
