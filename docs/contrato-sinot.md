@@ -272,3 +272,27 @@ es opcional.
 
 La migración de este catálogo es `20261217090700_sinot_motivos.sql`; la prueba
 de políticas y restricciones es `supabase/tests/database/sinot_motivos.test.sql`.
+
+## 9. Cola de WhatsApp T09
+
+`sinot_mensajes` conserva los estados `por_aprobar`, `por_enviar`, `enviado`,
+`fallido` y `anulado`. En modo `revision` con proveedor `manual`, coordinación
+o gerencia puede aprobar un mensaje con teléfono válido. La aprobación lo deja
+en `por_enviar`; el frontend ofrece un enlace `wa.me` para abrir WhatsApp y
+permite registrar después el resultado manual. El registro de “enviado” es una
+confirmación del usuario: RP-TECH no puede verificar la entrega externa. Un
+mensaje sin teléfono válido no se puede aprobar.
+
+En modo `automatico`, el frontend solo muestra el estado y no ofrece acciones
+manuales. El envío automático requiere un proceso backend; esta entrega no
+incluye una función de envío de WhatsApp.
+
+Las plantillas `aviso`, `advertencia`, `memorandum` y `correccion` pueden ser
+editadas por gerencia. Solo afectan mensajes nuevos; no reescriben el texto de
+los mensajes ya preparados.
+
+La migración `20261217090800_sinot_whatsapp_auditoria.sql` registra creación y
+cambios de estado/error/envío en `sinot_eventos`, con actor y fecha. El
+historial disponible comienza al aplicar esa migración; no reconstruye cambios
+anteriores. La prueba correspondiente es
+`supabase/tests/database/sinot_whatsapp.test.sql`.

@@ -2,8 +2,8 @@
 
 ## Alcance preparado en la rama
 
-- `SINOT-SEBASTIAN` incorpora el `main` actualizado y las ocho migraciones
-  SINOT consecutivas `20261217090000`–`20261217090700`.
+- `SINOT-SEBASTIAN` incorpora el `main` actualizado y las nueve migraciones
+  SINOT consecutivas `20261217090000`–`20261217090800`.
 - El contrato de `sinot_motivos` y sus pruebas pgTAP están en el repositorio.
 - El paquete Python de BioTime está en `scripts/sinot_biotime/`; admite
   simulación sin envío y lotes de hasta 500 registros.
@@ -52,7 +52,7 @@ ni aplicado ningún cambio a un proyecto Supabase remoto.
 ## Estado de validación local
 
 - Agente BioTime: 24 pruebas unitarias aprobadas.
-- Frontend: build/type-check, formato, lint y 10 pruebas aprobados. Las pruebas
+- Frontend: build/type-check, formato, lint y 16 pruebas aprobados. Las pruebas
   de interfaz existentes usan los datos simulados; la consulta real necesita
   validación contra el proyecto de pruebas.
 - Migraciones y reversa: no probadas en una base local en este entorno. El

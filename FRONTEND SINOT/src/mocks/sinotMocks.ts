@@ -5,6 +5,8 @@ import type {
   SinotConfiguracion,
   SinotEvento,
   SinotMemorandum,
+  SinotMensaje,
+  SinotPlantilla,
   SinotRegla,
   SinotTardanza,
   UsuarioSesion,
@@ -118,8 +120,8 @@ export function crearEstadoMockInicial() {
     empresa_id: EMPRESA_MOCK_ID,
     periodo_conteo: 'mes',
     hora_envio: '10:00',
-    modo_envio: 'manual',
-    proveedor_whatsapp: 'ninguno',
+    modo_envio: 'revision',
+    proveedor_whatsapp: 'manual',
     formato_numeracion: 'MEM-AAAA-NNNN',
     hora_ingreso_estandar: '08:45',
     hora_corte_ingreso: '12:00',
@@ -216,6 +218,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Técnico de Campo',
       area: 'Soporte Técnico',
       aplica_reglamento: true,
+      telefono: '+51900000011',
     },
     {
       id: 'p-02',
@@ -224,6 +227,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Técnico Jr.',
       area: 'Soporte Técnico',
       aplica_reglamento: true,
+      telefono: '+51900000001',
     },
     {
       id: 'p-03',
@@ -232,6 +236,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Asistente de Taller',
       area: 'Laboratorio',
       aplica_reglamento: true,
+      telefono: '+51900000003',
     },
     {
       id: 'p-04',
@@ -240,6 +245,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Técnico Especialista',
       area: 'Soporte Técnico',
       aplica_reglamento: true,
+      telefono: '+51900000004',
     },
     {
       id: 'p-05',
@@ -248,6 +254,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Técnico Senior',
       area: 'Soporte Técnico',
       aplica_reglamento: true,
+      telefono: '+51900000002',
     },
     {
       id: 'p-06',
@@ -256,6 +263,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Técnico de Impresión',
       area: 'Campo',
       aplica_reglamento: true,
+      telefono: '+51900000006',
     },
     {
       id: 'p-07',
@@ -264,6 +272,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Técnico de Campo',
       area: 'Soporte Técnico',
       aplica_reglamento: true,
+      telefono: '+51900000007',
     },
     {
       id: 'p-08',
@@ -272,6 +281,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Técnico Residente',
       area: 'Cuentas Clave',
       aplica_reglamento: true,
+      telefono: '+51900000008',
     },
     {
       id: 'p-09',
@@ -280,6 +290,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Técnico Instalador',
       area: 'Soporte Técnico',
       aplica_reglamento: true,
+      telefono: null,
     },
     {
       id: 'p-10',
@@ -288,6 +299,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Analista de Soporte',
       area: 'Mesa de Ayuda',
       aplica_reglamento: true,
+      telefono: '+51900000010',
     },
     {
       id: 'p-11',
@@ -296,6 +308,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Asesor Externo',
       area: 'Gerencia',
       aplica_reglamento: false,
+      telefono: null,
     },
     {
       id: 'p-12',
@@ -304,6 +317,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Técnico de Taller',
       area: 'Laboratorio',
       aplica_reglamento: true,
+      telefono: '+51900000012',
     },
     ...Array.from({ length: 6 }, (_, index): AsistenciaPersona => ({
       id: `p-${String(index + 13).padStart(2, '0')}`,
@@ -312,6 +326,7 @@ export function crearEstadoMockInicial() {
       cargo: 'Técnico de Campo',
       area: 'Soporte Técnico',
       aplica_reglamento: true,
+      telefono: `+519000000${String(index + 13).padStart(2, '0')}`,
     })),
   ];
 
@@ -1046,6 +1061,145 @@ export function crearEstadoMockInicial() {
     },
   ];
 
+  const plantillas: SinotPlantilla[] = [
+    {
+      id: 'tpl-aviso',
+      empresa_id: EMPRESA_MOCK_ID,
+      tipo: 'aviso',
+      texto_plantilla:
+        'GO Service, control de asistencia. Hola, {nombre}. Hoy {fecha} tu ingreso se registró a las {hora}: {minutos} min de tardanza ({tramo}). Es tu 1.ª tardanza {periodo}. El ingreso es a las 8:45, con tolerancia hasta las 8:50. Si hubo un motivo (servicio en cliente o permiso), coméntalo hoy al coordinador.',
+      plantilla_meta_nombre: null,
+      creado_en: ts,
+      actualizado_en: ts,
+    },
+    {
+      id: 'tpl-advertencia',
+      empresa_id: EMPRESA_MOCK_ID,
+      tipo: 'advertencia',
+      texto_plantilla:
+        'GO Service, control de asistencia. Hola, {nombre}. Hoy {fecha} tu ingreso se registró a las {hora}: {minutos} min de tardanza ({tramo}). Es tu 2.ª tardanza {periodo}. Con la 3.ª se emite un memorándum por tardanzas, que queda en tu legajo. Si hubo un motivo, coméntalo hoy al coordinador.',
+      plantilla_meta_nombre: null,
+      creado_en: ts,
+      actualizado_en: ts,
+    },
+    {
+      id: 'tpl-memorandum',
+      empresa_id: EMPRESA_MOCK_ID,
+      tipo: 'memorandum',
+      texto_plantilla:
+        'GO Service, control de asistencia. Hola, {nombre}. Registraste tu {vez}.ª tardanza {periodo} el {fecha} a las {hora}. Se emitió el memorándum {numero}, que recibirás impreso para tu firma. Puedes presentar tu explicación por escrito o por este medio al coordinador hasta el final de tu siguiente día de trabajo después de recibirlo.',
+      plantilla_meta_nombre: null,
+      creado_en: ts,
+      actualizado_en: ts,
+    },
+    {
+      id: 'tpl-correccion',
+      empresa_id: EMPRESA_MOCK_ID,
+      tipo: 'correccion',
+      texto_plantilla:
+        'GO Service, control de asistencia. Hola, {nombre}. Se anuló la tardanza del {fecha} por {motivo}. Tu conteo {periodo} queda en {conteo}.',
+      plantilla_meta_nombre: null,
+      creado_en: ts,
+      actualizado_en: ts,
+    },
+  ];
+
+  const mensajes: SinotMensaje[] = [
+    {
+      id: 'msg-01',
+      empresa_id: EMPRESA_MOCK_ID,
+      persona_id: personas[1].id,
+      persona_nombre: personas[1].nombre_mostrar,
+      tardanza_id: 'tar-01',
+      memorandum_id: null,
+      tipo: 'aviso',
+      texto: 'GO Service, control de asistencia. Hola. Hoy se registró una tardanza de 6 min.',
+      telefono: '+51900000001',
+      estado: 'por_aprobar',
+      proveedor: 'manual',
+      id_externo: null,
+      enviado_en: null,
+      enviado_por: null,
+      error: null,
+      creado_en: ts,
+      actualizado_en: ts,
+    },
+    {
+      id: 'msg-02',
+      empresa_id: EMPRESA_MOCK_ID,
+      persona_id: personas[4].id,
+      persona_nombre: personas[4].nombre_mostrar,
+      tardanza_id: 'tar-04',
+      memorandum_id: null,
+      tipo: 'advertencia',
+      texto: 'GO Service, control de asistencia. Hola. Este es un mensaje aprobado para envío.',
+      telefono: '+51900000002',
+      estado: 'por_enviar',
+      proveedor: 'manual',
+      id_externo: null,
+      enviado_en: null,
+      enviado_por: null,
+      error: null,
+      creado_en: `${ayer}T09:10:00-05:00`,
+      actualizado_en: `${ayer}T09:15:00-05:00`,
+    },
+    {
+      id: 'msg-03',
+      empresa_id: EMPRESA_MOCK_ID,
+      persona_id: personas[8].id,
+      persona_nombre: personas[8].nombre_mostrar,
+      tardanza_id: 'tar-08',
+      memorandum_id: null,
+      tipo: 'correccion',
+      texto: 'GO Service, control de asistencia. Se corrigió el conteo del periodo.',
+      telefono: null,
+      estado: 'por_aprobar',
+      proveedor: 'manual',
+      id_externo: null,
+      enviado_en: null,
+      enviado_por: null,
+      error: null,
+      creado_en: `${hace2Dias}T10:00:00-05:00`,
+      actualizado_en: `${hace2Dias}T10:00:00-05:00`,
+    },
+  ];
+
+  for (const mensaje of mensajes) {
+    eventos.push({
+      id: `ev-${mensaje.id}-creado`,
+      empresa_id: EMPRESA_MOCK_ID,
+      tabla: 'sinot_mensajes',
+      registro_id: mensaje.id,
+      accion: 'mensaje_creado',
+      antes: null,
+      despues: {
+        estado: mensaje.estado === 'por_enviar' ? 'por_aprobar' : mensaje.estado,
+        tipo: mensaje.tipo,
+        actor_nombre: 'Sistema SINOT',
+      },
+      usuario_id: null,
+      usuario_nombre: 'Sistema SINOT',
+      creado_en: mensaje.creado_en,
+    });
+  }
+  eventos.push({
+    id: 'ev-msg-02-aprobado',
+    empresa_id: EMPRESA_MOCK_ID,
+    tabla: 'sinot_mensajes',
+    registro_id: 'msg-02',
+    accion: 'mensaje_estado_actualizado',
+    antes: { estado: 'por_aprobar', error: null, enviado_en: null },
+    despues: {
+      estado: 'por_enviar',
+      error: null,
+      enviado_en: null,
+      actor_nombre: 'Usuario Demo Coordinación',
+    },
+    usuario_id: 'u-coordinador',
+    usuario_nombre: 'Usuario Demo Coordinación',
+    creado_en: `${ayer}T09:15:00-05:00`,
+  });
+
   return {
     configuracion,
     reglas,
@@ -1054,6 +1208,8 @@ export function crearEstadoMockInicial() {
     tardanzas,
     memorandums,
     memorandumDetalles,
+    mensajes,
+    plantillas,
     eventos,
   };
 }

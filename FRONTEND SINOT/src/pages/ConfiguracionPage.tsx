@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ConfirmarDialog } from '@/components/ui/ConfirmarDialog';
 import { VistaCargando, VistaError } from '@/components/ui/EstadoVista';
 import { botonPrimario } from '@/components/ui/botones';
-import { ConfiguracionWhatsAppPlaceholder } from '@/components/sinot/WhatsAppPendiente';
+import { ConfiguracionWhatsApp } from '@/components/sinot/WhatsAppPendiente';
 import {
   guardarConfiguracionSinot,
   obtenerConfiguracionSinot,
@@ -254,18 +254,18 @@ export function ConfiguracionPage() {
               ))}
             </ul>
           </section>
-          {whatsappHabilitado() && (
-            <section className="rounded-xl border border-dashed border-slate-300 bg-white p-3">
-              <h2 className="text-sm font-bold">Plantillas y proveedor</h2>
-              <ConfiguracionWhatsAppPlaceholder />
-            </section>
-          )}
           <div className="flex justify-end">
             <button type="submit" disabled={procesando || cargando} className={botonPrimario}>
               Guardar configuración
             </button>
           </div>
         </form>
+      )}
+      {whatsappHabilitado() && (
+        <section className="rounded-xl border border-dashed border-slate-300 bg-white p-3">
+          <h2 className="text-sm font-bold">Plantillas y proveedor</h2>
+          <ConfiguracionWhatsApp />
+        </section>
       )}
       <ConfirmarDialog
         abierto={confirmacion}

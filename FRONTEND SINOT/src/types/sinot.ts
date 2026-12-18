@@ -29,6 +29,9 @@ export type AplicaReglamento = 'si' | 'no' | 'por_revisar';
 
 export type TipoNovedad =
   'falta' | 'permiso' | 'vacaciones' | 'licencia' | 'feriado' | 'ingreso_en_cliente';
+export type TipoMensajeSinot = 'aviso' | 'advertencia' | 'memorandum' | 'correccion';
+export type EstadoMensajeSinot = 'por_aprobar' | 'por_enviar' | 'enviado' | 'fallido' | 'anulado';
+export type AccionMensajeSinot = 'aprobar' | 'enviado' | 'fallido';
 
 export interface UsuarioSesion {
   id: string;
@@ -80,6 +83,7 @@ export interface AsistenciaPersona {
   cargo: string | null;
   area: string;
   aplica_reglamento: boolean;
+  telefono?: string | null;
 }
 
 export interface AsistenciaNovedad {
@@ -116,6 +120,7 @@ export interface SinotTardanza {
   motivo: string | null;
   decidido_por: string | null;
   aplica_reglamento: AplicaReglamento;
+  telefono?: string | null;
   creado_en: string;
   actualizado_en: string;
 }
@@ -128,9 +133,49 @@ export interface SinotEvento {
   accion: string;
   antes: Record<string, unknown> | null;
   despues: Record<string, unknown> | null;
-  usuario_id: string;
+  usuario_id: string | null;
   usuario_nombre: string;
   creado_en: string;
+}
+
+export interface SinotMensaje {
+  id: string;
+  empresa_id: string;
+  persona_id: string;
+  persona_nombre: string;
+  tardanza_id: string | null;
+  memorandum_id: string | null;
+  tipo: TipoMensajeSinot;
+  texto: string;
+  telefono: string | null;
+  estado: EstadoMensajeSinot;
+  proveedor: 'manual' | 'api_meta' | null;
+  id_externo: string | null;
+  enviado_en: string | null;
+  enviado_por: string | null;
+  error: string | null;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export interface SinotPlantilla {
+  id: string;
+  empresa_id: string;
+  tipo: TipoMensajeSinot;
+  texto_plantilla: string;
+  plantilla_meta_nombre: string | null;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export interface ColaMensajesSinot {
+  modo_envio: 'revision' | 'automatico';
+  proveedor_whatsapp: 'manual' | 'api_meta';
+  mensajes: SinotMensaje[];
+  eventos: SinotEvento[];
+  total: number;
+  pagina: number;
+  tamano_pagina: number;
 }
 
 export interface SinotMemorandum {

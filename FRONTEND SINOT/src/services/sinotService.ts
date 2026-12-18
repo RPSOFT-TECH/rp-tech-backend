@@ -5,10 +5,13 @@ import {
   crearEstadoMockInicial,
 } from '@/mocks/sinotMocks';
 import type {
+  AccionMensajeSinot,
   AsistenciaNovedad,
   AsistenciaPersona,
   BandejaDiaRespuesta,
   CatalogosSinot,
+  ColaMensajesSinot,
+  EstadoMensajeSinot,
   FiltroMemorandum,
   HistorialPersonaRespuesta,
   PeriodoConteo,
@@ -17,8 +20,11 @@ import type {
   SinotEvento,
   SinotMemorandum,
   SinotMemorandumDetalle,
+  SinotMensaje,
+  SinotPlantilla,
   SinotRegla,
   SinotTardanza,
+  TipoMensajeSinot,
   TipoNovedad,
   UsuarioSesion,
 } from '@/types/sinot';
@@ -35,6 +41,7 @@ import { obtenerSupabase } from './supabaseClient';
 
 const BUCKET_DOCUMENTOS = 'sinot-documentos';
 const MAX_BYTES_ARCHIVO = 5 * 1024 * 1024;
+const TAMANO_PAGINA_MENSAJES = 25;
 const TIPOS_MIME_PERMITIDOS = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
 const PerfilSesionSchema = z.object({
   id: z.string().uuid(),
@@ -74,6 +81,268 @@ export function usarMocks(): boolean {
 
 export function whatsappHabilitado(): boolean {
   return import.meta.env.VITE_SINOT_WHATSAPP === 'true';
+}
+
+export function esTelefonoWhatsAppValido(telefono: string | null | undefined): boolean {
+  return Boolean(telefono && /^\+?[0-9]{9,15}$/.test(telefono));
+}
+
+export async function listarMensajesWhatsApp(input: {
+  pagina: number;
+  estado: EstadoMensajeSinot | 'todos';
+  tipo: TipoMensajeSinot | 'todos';
+}): Promise<ColaMensajesSinot> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'ver la cola de mensajes');
+    const filtrados = estadoMock.mensajes
+      .filter((mensaje) => input.estado === 'todos' || mensaje.estado === input.estado)
+      .filter((mensaje) => input.tipo === 'todos' || mensaje.tipo === input.tipo)
+      .sort((a, b) => b.creado_en.localeCompare(a.creado_en));
+    const inicio = input.pagina * TAMANO_PAGINA_MENSAJES;
+    const mensajes = filtrados.slice(inicio, inicio + TAMANO_PAGINA_MENSAJES);
+    const ids = new Set(mensajes.map((mensaje) => mensaje.id));
+    return {
+      modo_envio: estadoMock.configuracion.modo_envio as 'revision' | 'automatico',
+      proveedor_whatsapp: estadoMock.configuracion.proveedor_whatsapp as 'manual' | 'api_meta',
+      mensajes,
+      eventos: estadoMock.eventos
+        .filter((evento) => evento.tabla === 'sinot_mensajes' && ids.has(evento.registro_id))
+        .sort((a, b) => a.creado_en.localeCompare(b.creado_en)),
+      total: filtrados.length,
+      pagina: input.pagina,
+      tamano_pagina: TAMANO_PAGINA_MENSAJES,
+    };
+  }
+
+  const sb = obtenerSupabase();
+  const sesion = await obtenerSesionActual();
+  const [configuracionResultado, mensajesResultado] = await Promise.all([
+    sb
+      .from('sinot_configuracion')
+      .select('modo_envio, proveedor_whatsapp')
+      .eq('empresa_id', sesion.empresa_id)
+      .maybeSingle(),
+    (async () => {
+      let query = sb
+        .from('sinot_mensajes')
+        .select(
+          'id, empresa_id, persona_id, tardanza_id, memorandum_id, tipo, texto, telefono, estado, proveedor, id_externo, enviado_en, enviado_por, error, creado_en, actualizado_en, persona:asistencia_personas!sinot_mensajes_persona_fk(nombre_mostrar)',
+          { count: 'exact' },
+        )
+        .eq('empresa_id', sesion.empresa_id);
+      if (input.estado !== 'todos') query = query.eq('estado', input.estado);
+      if (input.tipo !== 'todos') query = query.eq('tipo', input.tipo);
+      return query
+        .order('creado_en', { ascending: false })
+        .range(
+          input.pagina * TAMANO_PAGINA_MENSAJES,
+          (input.pagina + 1) * TAMANO_PAGINA_MENSAJES - 1,
+        );
+    })(),
+  ]);
+  if (configuracionResultado.error) throw new Error(configuracionResultado.error.message);
+  if (mensajesResultado.error) throw new Error(mensajesResultado.error.message);
+  const configuracion = configuracionResultado.data;
+  if (!configuracion) throw new Error('No se encontró la configuración de SINOT para la empresa.');
+  if (
+    (configuracion.modo_envio !== 'revision' && configuracion.modo_envio !== 'automatico') ||
+    (configuracion.proveedor_whatsapp !== 'manual' &&
+      configuracion.proveedor_whatsapp !== 'api_meta')
+  ) {
+    throw new Error('La configuración de WhatsApp tiene valores no reconocidos.');
+  }
+
+  const filas = mensajesResultado.data ?? [];
+  const mensajes = filas.map((fila: Record<string, unknown>) => {
+    const relacion = fila.persona as
+      { nombre_mostrar?: string } | { nombre_mostrar?: string }[] | null;
+    const persona = Array.isArray(relacion) ? relacion[0] : relacion;
+    return {
+      id: fila.id as string,
+      empresa_id: fila.empresa_id as string,
+      persona_id: fila.persona_id as string,
+      persona_nombre: persona?.nombre_mostrar ?? 'Persona sin nombre',
+      tardanza_id: (fila.tardanza_id as string | null) ?? null,
+      memorandum_id: (fila.memorandum_id as string | null) ?? null,
+      tipo: fila.tipo as TipoMensajeSinot,
+      texto: fila.texto as string,
+      telefono: (fila.telefono as string | null) ?? null,
+      estado: fila.estado as EstadoMensajeSinot,
+      proveedor: (fila.proveedor as SinotMensaje['proveedor']) ?? null,
+      id_externo: (fila.id_externo as string | null) ?? null,
+      enviado_en: (fila.enviado_en as string | null) ?? null,
+      enviado_por: (fila.enviado_por as string | null) ?? null,
+      error: (fila.error as string | null) ?? null,
+      creado_en: fila.creado_en as string,
+      actualizado_en: fila.actualizado_en as string,
+    } satisfies SinotMensaje;
+  });
+
+  let eventos: SinotEvento[] = [];
+  if (mensajes.length) {
+    const { data, error } = await sb
+      .from('sinot_eventos')
+      .select('id, empresa_id, tabla, registro_id, accion, antes, despues, usuario_id, creado_en')
+      .eq('empresa_id', sesion.empresa_id)
+      .eq('tabla', 'sinot_mensajes')
+      .in(
+        'registro_id',
+        mensajes.map((mensaje) => mensaje.id),
+      )
+      .order('creado_en', { ascending: true });
+    if (error) throw new Error(error.message);
+    eventos = (data ?? []).map((fila: Record<string, unknown>) => {
+      const despues =
+        fila.despues && typeof fila.despues === 'object'
+          ? (fila.despues as Record<string, unknown>)
+          : null;
+      return {
+        id: fila.id as string,
+        empresa_id: fila.empresa_id as string,
+        tabla: fila.tabla as string,
+        registro_id: fila.registro_id as string,
+        accion: fila.accion as string,
+        antes:
+          fila.antes && typeof fila.antes === 'object'
+            ? (fila.antes as Record<string, unknown>)
+            : null,
+        despues,
+        usuario_id: (fila.usuario_id as string | null) ?? null,
+        usuario_nombre:
+          typeof despues?.actor_nombre === 'string' ? despues.actor_nombre : 'Sistema',
+        creado_en: fila.creado_en as string,
+      };
+    });
+  }
+
+  return {
+    modo_envio: configuracion.modo_envio,
+    proveedor_whatsapp: configuracion.proveedor_whatsapp,
+    mensajes,
+    eventos,
+    total: mensajesResultado.count ?? 0,
+    pagina: input.pagina,
+    tamano_pagina: TAMANO_PAGINA_MENSAJES,
+  };
+}
+
+export async function actualizarMensajeWhatsApp(input: {
+  mensajeId: string;
+  accion: AccionMensajeSinot;
+  error?: string;
+}): Promise<void> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'gestionar mensajes de WhatsApp');
+    if (
+      estadoMock.configuracion.modo_envio !== 'revision' ||
+      estadoMock.configuracion.proveedor_whatsapp !== 'manual'
+    ) {
+      throw new Error('Las acciones manuales requieren modo revisión y proveedor manual.');
+    }
+    const mensaje = estadoMock.mensajes.find((item) => item.id === input.mensajeId);
+    if (!mensaje) throw new Error('Mensaje no encontrado.');
+    if (input.accion === 'aprobar') {
+      if (mensaje.estado !== 'por_aprobar' && mensaje.estado !== 'fallido') {
+        throw new Error('Solo se puede aprobar un mensaje pendiente o fallido.');
+      }
+      if (!esTelefonoWhatsAppValido(mensaje.telefono)) {
+        throw new Error('La persona no tiene un teléfono válido registrado.');
+      }
+    } else if (mensaje.estado !== 'por_enviar') {
+      throw new Error('Solo se puede actualizar un mensaje aprobado.');
+    }
+
+    const antes = {
+      estado: mensaje.estado,
+      error: mensaje.error,
+      enviado_en: mensaje.enviado_en,
+    };
+    if (input.accion === 'aprobar') {
+      mensaje.estado = 'por_enviar';
+      mensaje.error = null;
+      mensaje.enviado_en = null;
+      mensaje.enviado_por = null;
+    } else if (input.accion === 'enviado') {
+      mensaje.estado = 'enviado';
+      mensaje.error = null;
+      mensaje.enviado_en = ahoraLimaISO();
+      mensaje.enviado_por = sesionActualMock.id;
+    } else {
+      const detalle = input.error?.trim();
+      if (!detalle || detalle.length > 500) {
+        throw new Error('Describe el fallo en un máximo de 500 caracteres.');
+      }
+      mensaje.estado = 'fallido';
+      mensaje.error = detalle;
+    }
+    mensaje.actualizado_en = ahoraLimaISO();
+    registrarEventoMock('sinot_mensajes', mensaje.id, 'mensaje_estado_actualizado', antes, {
+      estado: mensaje.estado,
+      error: mensaje.error,
+      enviado_en: mensaje.enviado_en,
+      actor_nombre: sesionActualMock.nombre_completo,
+    });
+    return;
+  }
+
+  const { error } = await obtenerSupabase().rpc('sinot_mensaje_accion', {
+    p_mensaje_id: input.mensajeId,
+    p_accion: input.accion,
+    p_error: input.error?.trim() || null,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function listarPlantillasWhatsApp(): Promise<SinotPlantilla[]> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente'], 'editar plantillas de WhatsApp');
+    return [...estadoMock.plantillas].sort((a, b) => a.tipo.localeCompare(b.tipo));
+  }
+  const sb = obtenerSupabase();
+  const sesion = await obtenerSesionActual();
+  const { data, error } = await sb
+    .from('sinot_plantillas')
+    .select(
+      'id, empresa_id, tipo, texto_plantilla, plantilla_meta_nombre, creado_en, actualizado_en',
+    )
+    .eq('empresa_id', sesion.empresa_id)
+    .order('tipo');
+  if (error) throw new Error(error.message);
+  const plantillas = (data ?? []) as SinotPlantilla[];
+  const tiposRequeridos: TipoMensajeSinot[] = ['aviso', 'advertencia', 'memorandum', 'correccion'];
+  const faltantes = tiposRequeridos.filter(
+    (tipo) => !plantillas.some((plantilla) => plantilla.tipo === tipo),
+  );
+  if (faltantes.length) {
+    throw new Error(`Faltan plantillas SINOT: ${faltantes.join(', ')}.`);
+  }
+  return plantillas;
+}
+
+export async function guardarPlantillaWhatsApp(input: {
+  plantillaId: string;
+  texto: string;
+}): Promise<void> {
+  const texto = input.texto.trim();
+  if (!texto) throw new Error('El texto de la plantilla no puede estar vacío.');
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente'], 'editar plantillas de WhatsApp');
+    const plantilla = estadoMock.plantillas.find((item) => item.id === input.plantillaId);
+    if (!plantilla) throw new Error('Plantilla no encontrada.');
+    plantilla.texto_plantilla = texto;
+    plantilla.actualizado_en = ahoraLimaISO();
+    return;
+  }
+  const sesion = await obtenerSesionActual();
+  const { data, error } = await obtenerSupabase()
+    .from('sinot_plantillas')
+    .update({ texto_plantilla: texto })
+    .eq('id', input.plantillaId)
+    .eq('empresa_id', sesion.empresa_id)
+    .select('id')
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('No se guardó la plantilla. Verifica tu rol y la empresa activa.');
 }
 
 export function reiniciarMocks(): void {
@@ -329,7 +598,16 @@ export async function recalcularDia(fecha: string): Promise<void> {
 export async function obtenerBandejaDia(fecha: string): Promise<BandejaDiaRespuesta> {
   if (usarMocks()) {
     exigirRol(['superadmin', 'gerente', 'coordinador'], 'ver la Bandeja del día');
-    const tardanzas = estadoMock.tardanzas.filter((t) => t.fecha === fecha);
+    const telefonosPorPersona = new Map(
+      estadoMock.personas.map((persona) => [persona.id, persona.telefono ?? null]),
+    );
+    const tardanzas = estadoMock.tardanzas
+      .filter((t) => t.fecha === fecha)
+      .map((t) => ({
+        ...t,
+        telefono:
+          t.telefono !== undefined ? t.telefono : (telefonosPorPersona.get(t.persona_id) ?? null),
+      }));
     const novedades = estadoMock.novedades.filter((n) => n.fecha === fecha);
     return {
       fecha,
@@ -343,37 +621,56 @@ export async function obtenerBandejaDia(fecha: string): Promise<BandejaDiaRespue
   }
   const sb = obtenerSupabase();
   const sesion = await obtenerSesionActual();
-  const [configuracionResultado, asistenciaResultado, tardanzasResultado, novedadesResultado] =
-    await Promise.all([
-      sb.from('sinot_configuracion').select('*').eq('empresa_id', sesion.empresa_id).maybeSingle(),
-      sb
-        .from('asistencia_configuracion')
-        .select(
-          'hora_entrada, tolerancia_minutos, ingreso_hasta, limite_en_cliente, leve_hasta, grave_hasta, muy_grave_hasta',
-        )
-        .eq('empresa_id', sesion.empresa_id)
-        .maybeSingle(),
-      sb
-        .from('sinot_tardanzas')
-        .select(
-          '*, persona:asistencia_personas!sinot_tardanzas_persona_fk(nombre_mostrar,cargo,area,aplica_reglamento)',
-        )
-        .eq('empresa_id', sesion.empresa_id)
-        .eq('fecha', fecha)
-        .order('fecha'),
-      sb
-        .from('asistencia_novedades')
-        .select(
-          '*, persona:asistencia_personas!asistencia_novedades_persona_id_fkey(nombre_mostrar), registrador:perfiles!asistencia_novedades_registrado_por_fkey(nombre_completo)',
-        )
-        .eq('empresa_id', sesion.empresa_id)
-        .lte('desde', fecha)
-        .gte('hasta', fecha),
-    ]);
+  const [
+    configuracionResultado,
+    asistenciaResultado,
+    tardanzasResultado,
+    novedadesResultado,
+    contactosResultado,
+  ] = await Promise.all([
+    sb.from('sinot_configuracion').select('*').eq('empresa_id', sesion.empresa_id).maybeSingle(),
+    sb
+      .from('asistencia_configuracion')
+      .select(
+        'hora_entrada, tolerancia_minutos, ingreso_hasta, limite_en_cliente, leve_hasta, grave_hasta, muy_grave_hasta',
+      )
+      .eq('empresa_id', sesion.empresa_id)
+      .maybeSingle(),
+    sb
+      .from('sinot_tardanzas')
+      .select(
+        '*, persona:asistencia_personas!sinot_tardanzas_persona_fk(nombre_mostrar,cargo,area,aplica_reglamento)',
+      )
+      .eq('empresa_id', sesion.empresa_id)
+      .eq('fecha', fecha)
+      .order('fecha'),
+    sb
+      .from('asistencia_novedades')
+      .select(
+        '*, persona:asistencia_personas!asistencia_novedades_persona_id_fkey(nombre_mostrar), registrador:perfiles!asistencia_novedades_registrado_por_fkey(nombre_completo)',
+      )
+      .eq('empresa_id', sesion.empresa_id)
+      .lte('desde', fecha)
+      .gte('hasta', fecha),
+    sb
+      .from('asistencia_personas_contacto')
+      .select('persona_id, telefono_whatsapp')
+      .eq('empresa_id', sesion.empresa_id),
+  ]);
   if (configuracionResultado.error) throw new Error(configuracionResultado.error.message);
   if (asistenciaResultado.error) throw new Error(asistenciaResultado.error.message);
   if (tardanzasResultado.error) throw new Error(tardanzasResultado.error.message);
   if (novedadesResultado.error) throw new Error(novedadesResultado.error.message);
+  if (contactosResultado.error) throw new Error(contactosResultado.error.message);
+
+  const telefonosPorPersona = new Map(
+    (contactosResultado.data ?? []).map(
+      (contacto: { persona_id: string; telefono_whatsapp: string }) => [
+        contacto.persona_id,
+        contacto.telefono_whatsapp,
+      ],
+    ),
+  );
 
   const configuracionDb = configuracionResultado.data;
   if (!configuracionDb) throw new Error('La empresa no tiene configuracion SINOT.');
@@ -498,6 +795,7 @@ export async function obtenerBandejaDia(fecha: string): Promise<BandejaDiaRespue
       motivo: (fila.motivo as string | null) ?? null,
       decidido_por: (fila.decidido_por as string | null) ?? null,
       aplica_reglamento: persona?.aplica_reglamento ? 'si' : 'no',
+      telefono: telefonosPorPersona.get(fila.persona_id as string) ?? null,
       creado_en: fila.creado_en as string,
       actualizado_en: fila.actualizado_en as string,
     } satisfies SinotTardanza;

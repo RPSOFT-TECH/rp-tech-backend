@@ -35,6 +35,14 @@ No se ha hecho una prueba de extremo a extremo contra un proyecto Supabase.
   sobre una tardanza se envía mediante la función `sinot_decidir`.
 - El cliente web utiliza la sesión autenticada y no necesita la clave privada
   `x-sinot-clave`, que corresponde al agente de recepción.
+- Se agregó la cola de WhatsApp con filtros, estados e historial; el modo
+  revisión permite aprobar, abrir WhatsApp y registrar el resultado manual.
+  Los mensajes sin teléfono válido quedan resaltados y no se pueden aprobar.
+- Se agregó el editor de plantillas de aviso, advertencia, memorándum y
+  corrección, sujeto a los permisos de Supabase y al flag de WhatsApp.
+- El modo automático es solo de seguimiento: todavía no hay un proceso backend
+  que envíe los mensajes automáticamente. La auditoría empieza al aplicar su
+  migración; no crea historial retrospectivo.
 
 ## Estado por pantalla
 
@@ -46,7 +54,7 @@ No se ha hecho una prueba de extremo a extremo contra un proyecto Supabase.
 | Memorándums | Pantallas y listado; la consulta del detalle, PDF y varias acciones aún no están implementados en el modo real. |
 | Historial por persona | Pantalla construida; consulta de historial real pendiente. |
 | Configuración | Formulario construido; lectura y guardado reales en Supabase pendientes. |
-| WhatsApp | Marcado como pendiente; no envía mensajes desde el frontend. |
+| WhatsApp | Cola, historial, revisión manual y editor listos en frontend. El modo automático solo muestra estados y aún falta su proceso backend de envío. |
 
 En particular, en modo real siguen pendientes el detalle y las URL firmadas de
 memorándums, validación/anulación, marcar impresión, registrar entrega y
@@ -59,7 +67,7 @@ configuración. Esas rutas todavía contienen marcadores `TODO(backend)` en
 - `npm run build`: aprobado.
 - `npm run format:check`: aprobado.
 - `npm run lint`: aprobado.
-- `npm test`: 10 pruebas aprobadas.
+- `npm test`: 16 pruebas aprobadas.
 
 Las pruebas existentes verifican principalmente la interfaz y los flujos con
 datos simulados; **no prueban el acceso en vivo a Supabase**. No se verificaron
@@ -68,7 +76,7 @@ las políticas RLS ni las relaciones contra un proyecto remoto.
 ## Pendiente para continuar
 
 1. Abrir/revisar el PR y aplicar las migraciones aprobadas en el proyecto de
-   pruebas, incluyendo el catálogo `sinot_motivos`.
+   pruebas, incluyendo `sinot_motivos` y la auditoría de WhatsApp.
 2. Configurar el frontend para modo real con `VITE_USAR_MOCKS=false` y las
    variables de URL y anon key del proyecto correspondiente; no colocar claves
    privadas en el frontend.

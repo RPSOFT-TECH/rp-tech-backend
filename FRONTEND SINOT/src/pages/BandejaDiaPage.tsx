@@ -6,13 +6,14 @@ import { VistaCargando, VistaError, VistaVacia } from '@/components/ui/EstadoVis
 import { botonPeligro, botonPrimario, botonSecundario } from '@/components/ui/botones';
 import {
   decidirTardanzaFueraDeHora,
+  esTelefonoWhatsAppValido,
   listarPersonasAsistencia,
   obtenerBandejaDia,
   obtenerCatalogosSinot,
   registrarNovedad,
   whatsappHabilitado,
 } from '@/services/sinotService';
-import { SeccionMensajesWhatsAppPlaceholder } from '@/components/sinot/WhatsAppPendiente';
+import { SeccionMensajesWhatsApp } from '@/components/sinot/WhatsAppPendiente';
 import type {
   AsistenciaPersona,
   BandejaDiaRespuesta,
@@ -44,6 +45,7 @@ export function BandejaDiaPage() {
   const [horaLlegada, setHoraLlegada] = useState('08:30');
   const [horaLimite, setHoraLimite] = useState('09:30');
   const [motivoNovedad, setMotivoNovedad] = useState('');
+  const [recargarMensajes, setRecargarMensajes] = useState(0);
 
   const cargar = useCallback(
     async (dia = fecha) => {
@@ -78,6 +80,25 @@ export function BandejaDiaPage() {
     () => bandeja?.tardanzas.filter((t) => t.estado === 'por_decidir') ?? [],
     [bandeja],
   );
+  const filas = useMemo(() => bandeja?.tardanzas ?? [], [bandeja]);
+  const mostrarAlertasWhatsApp = whatsappHabilitado();
+  const personasSinTelefono = useMemo(() => {
+    if (!mostrarAlertasWhatsApp) return [];
+    const vistas = new Set<string>();
+    const nombres: string[] = [];
+    for (const tardanza of filas) {
+      if (
+        tardanza.estado !== 'anulada' &&
+        tardanza.tramo !== 'a_tiempo' &&
+        !esTelefonoWhatsAppValido(tardanza.telefono) &&
+        !vistas.has(tardanza.persona_id)
+      ) {
+        vistas.add(tardanza.persona_id);
+        nombres.push(tardanza.persona_nombre);
+      }
+    }
+    return nombres;
+  }, [filas, mostrarAlertasWhatsApp]);
 
   const cambiarFecha = (valor: string) => {
     if (!valor) return;
@@ -104,6 +125,7 @@ export function BandejaDiaPage() {
       setDecision(null);
       setMensaje('La decisión quedó registrada.');
       await cargar(fecha);
+      setRecargarMensajes((actual) => actual + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo registrar la decisión.');
     } finally {
@@ -136,6 +158,7 @@ export function BandejaDiaPage() {
       setMensaje('Novedad registrada y día recalculado.');
       if (fecha !== fechaNovedad) setFecha(fechaNovedad);
       else await cargar(fechaNovedad);
+      setRecargarMensajes((actual) => actual + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo registrar la novedad.');
     } finally {
@@ -146,7 +169,6 @@ export function BandejaDiaPage() {
   if (cargando && !bandeja) return <VistaCargando mensaje="Cargando Bandeja del día..." />;
   if (error && !bandeja) return <VistaError mensaje={error} onReintentar={() => void cargar()} />;
 
-  const filas = bandeja?.tardanzas ?? [];
   const tipoSeleccionado = catalogos?.tipos_novedad.find((opcion) => opcion.id === tipo);
 
   return (
@@ -206,6 +228,20 @@ export function BandejaDiaPage() {
         </div>
       </div>
 
+      {personasSinTelefono.length > 0 && (
+        <div
+          className="rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-950"
+          role="alert"
+        >
+          <p className="font-bold">
+            Personas sin teléfono registrado ({personasSinTelefono.length})
+          </p>
+          <p className="mt-0.5 text-rose-900">
+            No se podrá aprobar ni enviar aviso de WhatsApp para: {personasSinTelefono.join(', ')}.
+          </p>
+        </div>
+      )}
+
       {pendientes.length > 0 && (
         <section
           className="rounded-xl border border-purple-200 bg-purple-50 p-2"
@@ -215,39 +251,52 @@ export function BandejaDiaPage() {
             Por decidir
           </h2>
           <div className="mt-2 grid gap-2">
-            {pendientes.map((tardanza) => (
-              <div
-                key={tardanza.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900">
-                    {tardanza.persona_nombre}
-                  </p>
-                  <p className="text-xs text-slate-600">
-                    {tardanza.hora_ingreso} · {tardanza.minutos} min · Fuera de hora
-                  </p>
+            {pendientes.map((tardanza) => {
+              const sinTelefono =
+                mostrarAlertasWhatsApp && !esTelefonoWhatsAppValido(tardanza.telefono);
+              return (
+                <div
+                  key={tardanza.id}
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg p-2 ${
+                    sinTelefono ? 'border border-rose-300 bg-rose-50/70' : 'bg-white'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {tardanza.persona_nombre}
+                      </p>
+                      {sinTelefono && (
+                        <span className="inline-flex rounded-full border border-rose-300 bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-900">
+                          Sin teléfono
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      {tardanza.hora_ingreso} · {tardanza.minutos} min · Fuera de hora
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      className={botonPrimario}
+                      disabled={procesando}
+                      onClick={() => setDecision({ tardanza, decision: 'autorizada' })}
+                    >
+                      Autorizado
+                    </button>
+                    <button
+                      type="button"
+                      className={botonPeligro}
+                      disabled={procesando}
+                      onClick={() => setDecision({ tardanza, decision: 'no_autorizada' })}
+                    >
+                      No autorizado
+                    </button>
+                  </div>
                 </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className={botonPrimario}
-                    disabled={procesando}
-                    onClick={() => setDecision({ tardanza, decision: 'autorizada' })}
-                  >
-                    Autorizado
-                  </button>
-                  <button
-                    type="button"
-                    className={botonPeligro}
-                    disabled={procesando}
-                    onClick={() => setDecision({ tardanza, decision: 'no_autorizada' })}
-                  >
-                    No autorizado
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -278,50 +327,83 @@ export function BandejaDiaPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filas.map((tardanza) => (
-                  <tr key={tardanza.id}>
-                    <td className="px-3 py-0.5 font-medium text-slate-900">
-                      {tardanza.persona_nombre}
-                    </td>
-                    <td className="px-3 py-0.5 tabular-nums">{tardanza.hora_ingreso}</td>
-                    <td className="px-3 py-0.5 tabular-nums">{tardanza.minutos}</td>
-                    <td className="px-3 py-0.5">
-                      <div className="flex flex-wrap gap-1">
-                        <TramoBadge tramo={tardanza.tramo} />
-                        <EstadoTardanzaBadge estado={tardanza.estado} />
-                      </div>
-                    </td>
-                    <td className="px-3 py-0.5">{tardanza.vez ?? '—'}</td>
-                    <td className="px-3 py-0.5">
-                      <AccionBadge accion={tardanza.accion} />
-                    </td>
-                  </tr>
-                ))}
+                {filas.map((tardanza) => {
+                  const sinTelefono =
+                    mostrarAlertasWhatsApp &&
+                    tardanza.estado !== 'anulada' &&
+                    tardanza.tramo !== 'a_tiempo' &&
+                    !esTelefonoWhatsAppValido(tardanza.telefono);
+                  return (
+                    <tr key={tardanza.id} className={sinTelefono ? 'bg-rose-50/70' : undefined}>
+                      <td className="px-3 py-0.5 font-medium text-slate-900">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{tardanza.persona_nombre}</span>
+                          {sinTelefono && (
+                            <span className="inline-flex rounded-full border border-rose-300 bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-900">
+                              Sin teléfono
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-0.5 tabular-nums">{tardanza.hora_ingreso}</td>
+                      <td className="px-3 py-0.5 tabular-nums">{tardanza.minutos}</td>
+                      <td className="px-3 py-0.5">
+                        <div className="flex flex-wrap gap-1">
+                          <TramoBadge tramo={tardanza.tramo} />
+                          <EstadoTardanzaBadge estado={tardanza.estado} />
+                        </div>
+                      </td>
+                      <td className="px-3 py-0.5">{tardanza.vez ?? '—'}</td>
+                      <td className="px-3 py-0.5">
+                        <AccionBadge accion={tardanza.accion} />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
           <div className="divide-y divide-slate-100 md:hidden">
-            {filas.map((tardanza) => (
-              <article key={tardanza.id} className="space-y-2 p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-sm font-semibold text-slate-900">{tardanza.persona_nombre}</p>
-                  <span className="shrink-0 text-xs tabular-nums">{tardanza.hora_ingreso}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span>{tardanza.minutos} min</span>
-                  <TramoBadge tramo={tardanza.tramo} />
-                  <EstadoTardanzaBadge estado={tardanza.estado} />
-                  <AccionBadge accion={tardanza.accion} />
-                </div>
-              </article>
-            ))}
+            {filas.map((tardanza) => {
+              const sinTelefono =
+                mostrarAlertasWhatsApp &&
+                tardanza.estado !== 'anulada' &&
+                tardanza.tramo !== 'a_tiempo' &&
+                !esTelefonoWhatsAppValido(tardanza.telefono);
+              return (
+                <article
+                  key={tardanza.id}
+                  className={`space-y-2 p-3 ${sinTelefono ? 'bg-rose-50/70' : ''}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-sm font-semibold text-slate-900">
+                        {tardanza.persona_nombre}
+                      </p>
+                      {sinTelefono && (
+                        <span className="inline-flex rounded-full border border-rose-300 bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-900">
+                          Sin teléfono
+                        </span>
+                      )}
+                    </div>
+                    <span className="shrink-0 text-xs tabular-nums">{tardanza.hora_ingreso}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span>{tardanza.minutos} min</span>
+                    <TramoBadge tramo={tardanza.tramo} />
+                    <EstadoTardanzaBadge estado={tardanza.estado} />
+                    <AccionBadge accion={tardanza.accion} />
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
       )}
       {whatsappHabilitado() && (
         <section className="rounded-xl border border-dashed border-slate-300 bg-white p-3">
           <h2 className="text-sm font-bold">Mensajes</h2>
-          <SeccionMensajesWhatsAppPlaceholder />
+          <SeccionMensajesWhatsApp refreshKey={recargarMensajes} />
         </section>
       )}
 
