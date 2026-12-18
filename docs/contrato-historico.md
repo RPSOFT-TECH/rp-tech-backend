@@ -1,6 +1,7 @@
 # Contrato de importación del histórico SIREP → RP-TECH
 
-**Versión:** 1 (borrador para revisar con Miguel Quijano). Revisado contra el código de `sirep-back` del 16/11.
+**Versión:** 2 (18/12/2026): el escaneo también puede llegar como una imagen WebP o JPEG por página (sección 5b). La versión 1, con un PDF, sigue aceptándose.
+**Versión anterior:** 1 (borrador para revisar con Miguel Quijano). Revisado contra el código de `sirep-back` del 16/11.
 **Estado:** el lado de RP-TECH ya está hecho (migración `20261116100000_historico.sql` y función `importar-historico`), con el talonario opcional (sección 9, opción a).
 **Va en:** `docs/contrato-historico.md`, igual en los dos repos.
 **Aprueba:** el coordinador del proyecto. Cualquier cambio sube la versión.
@@ -211,6 +212,44 @@ SIREP arma la lista así:
 }
 ```
 
+## 5b. Versión 2: una imagen por página
+
+Para ahorrar espacio, SIREP puede enviar las páginas del escaneo como imágenes en vez de un PDF. Una página WebP pesa unos 100 a 200 KB; el PDF original, alrededor de 1,3 MB.
+
+- `"version": 2` en el envío. Todos los demás campos son **los mismos de la versión 1**, con las mismas reglas.
+- `escaneo` lleva **`imagenes`**: una lista en el orden de las páginas, **de 1 a 20**.
+- Cada página: `tipo` (`image/webp` o `image/jpeg`, **todas del mismo tipo**), `sha256` (del archivo que se envía, en hexadecimal y minúsculas) y `contenido_base64`.
+- RP-TECH comprueba en cada página que el `tipo` coincida con el contenido real del archivo y que el `sha256` coincida.
+- El límite sigue siendo **10 MB por petición**, con todas las páginas en base64.
+- En v2 no se envían `escaneo.tipo`, `escaneo.sha256`, `escaneo.paginas` ni `escaneo.contenido_base64`: la cantidad de páginas es el largo de `imagenes`.
+
+```json
+{
+  "version": 2,
+  "sirep_id": "3f6c1e2a-9b7d-4c1e-8a5f-2d4b6c8e0f12",
+  "numero_talonario": "004512",
+  "fecha": "2025-08-14",
+  "…": "los demás campos, igual que en la versión 1",
+  "escaneo": {
+    "imagenes": [
+      { "tipo": "image/webp", "sha256": "9f2b…c41a", "contenido_base64": "UklGR…" },
+      { "tipo": "image/webp", "sha256": "1d07…8e3b", "contenido_base64": "UklGR…" }
+    ]
+  }
+}
+```
+
+Errores de las páginas (`422 datos_invalidos`), con la página indicada por su posición desde 0:
+
+| Campo | Motivo |
+|---|---|
+| `escaneo.imagenes` | `de 1 a 20 páginas` o `todas las páginas deben ser del mismo tipo` |
+| `escaneo.imagenes[1].tipo` | `image/webp o image/jpeg` o `no coincide con el contenido del archivo` |
+| `escaneo.imagenes[1].sha256` | `64 caracteres hexadecimales` o `no coincide con el archivo recibido` |
+| `version` | `con escaneo.imagenes la versión es 2` |
+
+**Reenvíos (las dos versiones):** si el `sirep_id` ya está guardado, RP-TECH responde `200 ya_existia` **sin volver a guardar el escaneo**. Si un envío se rechaza (talonario repetido, datos inválidos), RP-TECH borra las imágenes que acababa de guardar.
+
 ## 6. Respuestas
 
 | Estado HTTP | Cuerpo | Qué hace SIREP |
@@ -220,7 +259,7 @@ SIREP arma la lista así:
 | `401` | `{ "codigo": "clave_invalida" }` | Revisa la clave; no reintenta |
 | `409` | `{ "codigo": "talonario_duplicado", "motivo": "El talonario 004512 ya está cargado con otro sirep_id" }` | Lo marca `observado` para revisarlo |
 | `422` | `{ "codigo": "datos_invalidos", "campos": { "voltaje_ln": "debe ser un número entre 0 y 1000", "fecha": "formato AAAA-MM-DD" } }` | Lo marca `observado` con el motivo por campo |
-| `413` | `{ "codigo": "escaneo_muy_grande" }` | Comprime el PDF y reenvía |
+| `413` | `{ "codigo": "escaneo_muy_grande" }` | Comprime el escaneo (o envía las páginas en WebP, versión 2) y reenvía |
 | `405` | `{ "codigo": "metodo_no_permitido" }` | Usa `POST` |
 | `500` | `{ "codigo": "error_interno" }` | Reintenta más tarde |
 
