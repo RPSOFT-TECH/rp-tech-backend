@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BandejaDiaPage } from '@/pages/BandejaDiaPage';
+import { WhatsAppPage } from '@/pages/WhatsAppPage';
 import * as sinotService from '@/services/sinotService';
 import { ConfiguracionWhatsApp, SeccionMensajesWhatsApp } from './WhatsAppPendiente';
 
@@ -145,5 +146,16 @@ describe('WhatsApp SINOT', () => {
     expect(
       await screen.findByText(/Variables no admitidas para Aviso: variable_invalida\./),
     ).toBeInTheDocument();
+  });
+
+  it('renderiza WhatsApp como página aparte en la ruta de asistencia', async () => {
+    await sinotService.cambiarUsuarioMock('u-gerente');
+    vi.spyOn(sinotService, 'whatsappHabilitado').mockReturnValue(true);
+
+    render(<WhatsAppPage />);
+
+    expect(await screen.findByText('WhatsApp')).toBeInTheDocument();
+    expect(await screen.findByText('Cola e historial de WhatsApp')).toBeInTheDocument();
+    expect(await screen.findByText('Plantillas de WhatsApp')).toBeInTheDocument();
   });
 });

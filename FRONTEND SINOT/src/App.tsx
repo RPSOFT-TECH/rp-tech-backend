@@ -4,6 +4,7 @@ import { ConfiguracionPage } from '@/pages/ConfiguracionPage';
 import { BandejaDiaPage } from '@/pages/BandejaDiaPage';
 import { HistorialPage } from '@/pages/HistorialPage';
 import { MemorandumsPage } from '@/pages/MemorandumsPage';
+import { WhatsAppPage } from '@/pages/WhatsAppPage';
 import { GuardAsistencia } from '@/components/layout/GuardAsistencia';
 import { LayoutPrincipal } from '@/components/layout/LayoutPrincipal';
 import { InicioSesionPage } from '@/pages/InicioSesionPage';
@@ -50,6 +51,14 @@ function RutasAsistencia() {
           element={
             <GuardAsistencia>
               <HistorialPage />
+            </GuardAsistencia>
+          }
+        />
+        <Route
+          path="/asistencia/whatsapp"
+          element={
+            <GuardAsistencia>
+              <WhatsAppPage />
             </GuardAsistencia>
           }
         />

@@ -13,7 +13,6 @@ import {
   registrarNovedad,
   whatsappHabilitado,
 } from '@/services/sinotService';
-import { SeccionMensajesWhatsApp } from '@/components/sinot/WhatsAppPendiente';
 import type {
   AsistenciaPersona,
   BandejaDiaRespuesta,
@@ -45,7 +44,6 @@ export function BandejaDiaPage() {
   const [horaLlegada, setHoraLlegada] = useState('08:30');
   const [horaLimite, setHoraLimite] = useState('09:30');
   const [motivoNovedad, setMotivoNovedad] = useState('');
-  const [recargarMensajes, setRecargarMensajes] = useState(0);
 
   const cargar = useCallback(
     async (dia = fecha) => {
@@ -125,7 +123,6 @@ export function BandejaDiaPage() {
       setDecision(null);
       setMensaje('La decisión quedó registrada.');
       await cargar(fecha);
-      setRecargarMensajes((actual) => actual + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo registrar la decisión.');
     } finally {
@@ -158,7 +155,6 @@ export function BandejaDiaPage() {
       setMensaje('Novedad registrada y día recalculado.');
       if (fecha !== fechaNovedad) setFecha(fechaNovedad);
       else await cargar(fechaNovedad);
-      setRecargarMensajes((actual) => actual + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo registrar la novedad.');
     } finally {
@@ -400,13 +396,6 @@ export function BandejaDiaPage() {
           </div>
         </section>
       )}
-      {whatsappHabilitado() && (
-        <section className="rounded-xl border border-dashed border-slate-300 bg-white p-3">
-          <h2 className="text-sm font-bold">Mensajes</h2>
-          <SeccionMensajesWhatsApp refreshKey={recargarMensajes} />
-        </section>
-      )}
-
       <ConfirmarDialog
         abierto={Boolean(decision)}
         titulo={

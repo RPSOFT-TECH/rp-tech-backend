@@ -9,6 +9,7 @@ import {
   Settings,
   UserCheck,
   X,
+  MessageSquare,
 } from 'lucide-react';
 import { useSesion } from '@/contexts/useSesion';
 import { ROLES_ASISTENCIA, ROLES_GERENCIA, tienePermisoRol } from './permisos';
@@ -21,6 +22,13 @@ const NAV_ITEMS = [
     label: 'Bandeja del día',
     icon: CalendarCheck2,
     end: true,
+    roles: ROLES_ASISTENCIA,
+  },
+  {
+    to: '/asistencia/whatsapp',
+    label: 'WhatsApp',
+    icon: MessageSquare,
+    end: false,
     roles: ROLES_ASISTENCIA,
   },
   {
