@@ -43,23 +43,26 @@ describe('WhatsApp SINOT', () => {
     expect(within(filaSinTelefono as HTMLElement).getByText('Sin teléfono')).toBeInTheDocument();
   });
 
-  it('aprueba, abre el enlace manual y registra el envío auditado', async () => {
+  it('aprueba, prepara wa.me y registra el envío manual auditado', async () => {
     const user = userEvent.setup();
     render(<SeccionMensajesWhatsApp />);
 
     expect(await screen.findByText('Cola e historial de WhatsApp')).toBeInTheDocument();
-    expect(screen.getByText(/Falta un teléfono válido para esta persona/i)).toBeInTheDocument();
 
     const tarjeta = screen.getByText(/Persona Demo 02/).closest('article');
     expect(tarjeta).not.toBeNull();
+    expect(within(tarjeta as HTMLElement).getByText('Por aprobar')).toBeInTheDocument();
+
     await user.click(within(tarjeta as HTMLElement).getByRole('button', { name: 'Aprobar' }));
 
-    const enlace = await within(tarjeta as HTMLElement).findByRole('link', {
-      name: 'Abrir WhatsApp',
-    });
-    expect(enlace).toHaveAttribute('target', '_blank');
-    expect(enlace).toHaveAttribute('href', expect.stringContaining('https://wa.me/51900000001'));
-    expect(within(tarjeta as HTMLElement).getByText('Aprobado · por enviar')).toBeInTheDocument();
+    expect(
+      await within(tarjeta as HTMLElement).findByText('Aprobado · por enviar'),
+    ).toBeInTheDocument();
+
+    await user.click(within(tarjeta as HTMLElement).getByRole('button', { name: 'Preparar wa.me' }));
+    expect(
+      await screen.findByText('Enlace de WhatsApp preparado; el envío aún no se marca como realizado.'),
+    ).toBeInTheDocument();
 
     await user.click(
       within(tarjeta as HTMLElement).getByRole('button', { name: 'Registrar como enviado' }),
@@ -69,34 +72,67 @@ describe('WhatsApp SINOT', () => {
     expect(await within(tarjeta as HTMLElement).findByText('Enviado')).toBeInTheDocument();
     await waitFor(() => {
       expect(
-        within(tarjeta as HTMLElement).getByText('Historial del mensaje (3)'),
+        within(tarjeta as HTMLElement).getByText(/Historial del mensaje/),
       ).toBeInTheDocument();
     });
   });
 
-  it('permite registrar un fallo de envío y reaprobar en modo revisión', async () => {
+  it('muestra todos los estados y deshabilita acciones sin teléfono válido', async () => {
+    render(<SeccionMensajesWhatsApp />);
+
+    expect(await screen.findByText('Cola e historial de WhatsApp')).toBeInTheDocument();
+
+    const tarjeta = (nombre: RegExp) =>
+      screen.getByText(nombre).closest('article') as HTMLElement | null;
+
+    const sinTelefono = tarjeta(/Persona Demo 09/);
+    expect(sinTelefono).not.toBeNull();
+    expect(within(sinTelefono as HTMLElement).getAllByText('Sin teléfono').length).toBeGreaterThan(0);
+    expect(within(sinTelefono as HTMLElement).getByRole('button', { name: 'Aprobar' })).toBeDisabled();
+
+    const invalido = tarjeta(/Persona Demo 06/);
+    expect(invalido).not.toBeNull();
+    expect(within(invalido as HTMLElement).getAllByText('Teléfono inválido').length).toBeGreaterThan(0);
+    expect(within(invalido as HTMLElement).getByText(/Motivo del fallo:/)).toBeInTheDocument();
+    expect(
+      within(invalido as HTMLElement).queryByRole('button', { name: 'Reintento único' }),
+    ).not.toBeInTheDocument();
+
+    const entregado = tarjeta(/Persona Demo 01 \(A tiempo\)/);
+    expect(entregado).not.toBeNull();
+    expect(within(entregado as HTMLElement).getByText('Entregado')).toBeInTheDocument();
+
+    const leido = tarjeta(/Persona Demo 03/);
+    expect(leido).not.toBeNull();
+    expect(within(leido as HTMLElement).getByText('Leído')).toBeInTheDocument();
+
+    const incierto = tarjeta(/Persona Demo 07/);
+    expect(incierto).not.toBeNull();
+    expect(
+      within(incierto as HTMLElement).getByText(/Requiere verificación antes de reintentar/),
+    ).toBeInTheDocument();
+  });
+
+  it('ofrece un único reintento en fallidos y lo habilita sin reenviar', async () => {
     const user = userEvent.setup();
     render(<SeccionMensajesWhatsApp />);
 
     expect(await screen.findByText('Cola e historial de WhatsApp')).toBeInTheDocument();
-    const tarjeta = screen.getByText(/Persona Demo 05/).closest('article');
+    const tarjeta = screen.getByText(/Persona Demo 04/).closest('article');
     expect(tarjeta).not.toBeNull();
+    expect(within(tarjeta as HTMLElement).getByText('Fallido')).toBeInTheDocument();
+    expect(within(tarjeta as HTMLElement).getByText(/Motivo del fallo:/)).toBeInTheDocument();
 
-    await user.click(
-      within(tarjeta as HTMLElement).getByRole('button', { name: 'Registrar fallo' }),
-    );
-    await user.type(
-      screen.getByLabelText(/Detalle \(máximo 500 caracteres\)/),
-      'Número sin WhatsApp',
-    );
-    await user.click(screen.getByRole('button', { name: 'Guardar fallo' }));
+    await user.click(within(tarjeta as HTMLElement).getByRole('button', { name: 'Reintento único' }));
 
-    expect(await within(tarjeta as HTMLElement).findByText('Fallido')).toBeInTheDocument();
     expect(
-      within(tarjeta as HTMLElement).getByText(/Detalle del fallo: Número sin WhatsApp/),
+      await within(tarjeta as HTMLElement).findByText('Aprobado · por enviar'),
     ).toBeInTheDocument();
     expect(
-      within(tarjeta as HTMLElement).getByRole('button', { name: 'Reaprobar y reintentar' }),
+      within(tarjeta as HTMLElement).queryByRole('button', { name: 'Reintento único' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(tarjeta as HTMLElement).getByRole('button', { name: 'Preparar wa.me' }),
     ).toBeInTheDocument();
   });
 
@@ -115,7 +151,7 @@ describe('WhatsApp SINOT', () => {
 
     expect(await screen.findByText(/Modo automático: seguimiento de estados/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Aprobar' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Abrir WhatsApp' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Preparar wa.me' })).not.toBeInTheDocument();
   });
 
   it('edita las 4 plantillas base y rechaza variables no admitidas', async () => {

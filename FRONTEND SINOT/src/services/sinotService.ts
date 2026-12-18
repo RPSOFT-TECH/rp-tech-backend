@@ -6,6 +6,7 @@ import {
 } from '@/mocks/sinotMocks';
 import type {
   AccionMensajeSinot,
+  SinotWhatsappAccionRespuesta,
   AsistenciaNovedad,
   AsistenciaPersona,
   BandejaDiaRespuesta,
@@ -126,7 +127,7 @@ export async function listarMensajesWhatsApp(input: {
       let query = sb
         .from('sinot_mensajes')
         .select(
-          'id, empresa_id, persona_id, tardanza_id, memorandum_id, tipo, texto, telefono, estado, proveedor, id_externo, enviado_en, enviado_por, error, creado_en, actualizado_en, persona:asistencia_personas!sinot_mensajes_persona_fk(nombre_mostrar)',
+          'id, empresa_id, persona_id, tardanza_id, memorandum_id, tipo, texto, telefono, estado, proveedor, id_externo, enviado_en, enviado_por, error, creado_en, actualizado_en, aprobado_por, aprobado_en, intentos, reclamado_en, clave_idempotencia, parametros_meta, estado_meta, entregado_en, leido_en, error_meta, persona:asistencia_personas!sinot_mensajes_persona_fk(nombre_mostrar)',
           { count: 'exact' },
         )
         .eq('empresa_id', sesion.empresa_id);
@@ -175,6 +176,19 @@ export async function listarMensajesWhatsApp(input: {
       error: (fila.error as string | null) ?? null,
       creado_en: fila.creado_en as string,
       actualizado_en: fila.actualizado_en as string,
+      aprobado_por: (fila.aprobado_por as string | null) ?? null,
+      aprobado_en: (fila.aprobado_en as string | null) ?? null,
+      intentos: Number(fila.intentos ?? 0),
+      reclamado_en: (fila.reclamado_en as string | null) ?? null,
+      clave_idempotencia: (fila.clave_idempotencia as string | null) ?? null,
+      parametros_meta:
+        fila.parametros_meta && typeof fila.parametros_meta === 'object'
+          ? (fila.parametros_meta as Record<string, unknown>)
+          : {},
+      estado_meta: (fila.estado_meta as string | null) ?? null,
+      entregado_en: (fila.entregado_en as string | null) ?? null,
+      leido_en: (fila.leido_en as string | null) ?? null,
+      error_meta: (fila.error_meta as string | null) ?? null,
     } satisfies SinotMensaje;
   });
 
@@ -226,71 +240,190 @@ export async function listarMensajesWhatsApp(input: {
   };
 }
 
-export async function actualizarMensajeWhatsApp(input: {
+export async function ejecutarAccionWhatsApp(input: {
   mensajeId: string;
   accion: AccionMensajeSinot;
-  error?: string;
-}): Promise<void> {
+  idExterno?: string;
+  mock?: boolean;
+}): Promise<SinotWhatsappAccionRespuesta> {
+  const body: Record<string, unknown> = {
+    accion: input.accion,
+    mensaje_id: input.mensajeId,
+  };
+  if (input.accion === 'confirmar_manual' && input.idExterno?.trim()) {
+    body.id_externo = input.idExterno.trim();
+  }
+  if (input.accion === 'enviar' && input.mock) body.mock = true;
+
   if (usarMocks()) {
     exigirRol(['superadmin', 'gerente', 'coordinador'], 'gestionar mensajes de WhatsApp');
-    if (
-      estadoMock.configuracion.modo_envio !== 'revision' ||
-      estadoMock.configuracion.proveedor_whatsapp !== 'manual'
-    ) {
-      throw new Error('Las acciones manuales requieren modo revisión y proveedor manual.');
-    }
     const mensaje = estadoMock.mensajes.find((item) => item.id === input.mensajeId);
     if (!mensaje) throw new Error('Mensaje no encontrado.');
     if (input.accion === 'aprobar') {
-      if (mensaje.estado !== 'por_aprobar' && mensaje.estado !== 'fallido') {
-        throw new Error('Solo se puede aprobar un mensaje pendiente o fallido.');
+      if (mensaje.estado !== 'por_aprobar') {
+        throw new Error('Solo se puede aprobar un mensaje pendiente.');
+      }
+      const antes = { estado: mensaje.estado };
+      mensaje.estado = 'por_enviar';
+      mensaje.aprobado_por = sesionActualMock.id;
+      mensaje.aprobado_en = ahoraLimaISO();
+      mensaje.error = null;
+      mensaje.actualizado_en = ahoraLimaISO();
+      registrarEventoMock('sinot_mensajes', mensaje.id, 'whatsapp_aprobado', antes, {
+        estado: mensaje.estado,
+        aprobado_por: sesionActualMock.id,
+        actor_nombre: sesionActualMock.nombre_completo,
+      });
+      return { ok: true, accion: 'aprobar', mensaje: { id: mensaje.id, estado: mensaje.estado } };
+    }
+    if (input.accion === 'preparar_manual') {
+      if (mensaje.estado !== 'por_enviar') {
+        throw new Error('Solo se puede preparar un mensaje aprobado.');
       }
       if (!esTelefonoWhatsAppValido(mensaje.telefono)) {
         throw new Error('La persona no tiene un teléfono válido registrado.');
       }
-    } else if (mensaje.estado !== 'por_enviar') {
-      throw new Error('Solo se puede actualizar un mensaje aprobado.');
+      const digitos = (mensaje.telefono ?? '').replace(/\D/g, '');
+      registrarEventoMock('sinot_mensajes', mensaje.id, 'whatsapp_enlace_preparado', {
+        estado: mensaje.estado,
+      }, {
+        estado: mensaje.estado,
+        proveedor: 'manual',
+        telefono_enmascarado: enmascararTelefono(digitos),
+        marcado_enviado: false,
+        actor_nombre: sesionActualMock.nombre_completo,
+      });
+      return {
+        ok: true,
+        accion: 'preparar_manual',
+        proveedor: 'manual',
+        mensaje: {
+          id: mensaje.id,
+          estado: mensaje.estado,
+          telefono_enmascarado: enmascararTelefono(digitos),
+          wa_link: `https://wa.me/${digitos}?text=${encodeURIComponent(mensaje.texto)}`,
+        },
+      };
     }
-
-    const antes = {
-      estado: mensaje.estado,
-      error: mensaje.error,
-      enviado_en: mensaje.enviado_en,
-    };
-    if (input.accion === 'aprobar') {
-      mensaje.estado = 'por_enviar';
-      mensaje.error = null;
-      mensaje.enviado_en = null;
-      mensaje.enviado_por = null;
-    } else if (input.accion === 'enviado') {
+    if (input.accion === 'confirmar_manual') {
+      if (mensaje.estado !== 'por_enviar') throw new Error('Solo se puede confirmar un mensaje aprobado.');
+      const antes = { estado: mensaje.estado };
       mensaje.estado = 'enviado';
       mensaje.error = null;
       mensaje.enviado_en = ahoraLimaISO();
       mensaje.enviado_por = sesionActualMock.id;
-    } else {
-      const detalle = input.error?.trim();
-      if (!detalle || detalle.length > 500) {
-        throw new Error('Describe el fallo en un máximo de 500 caracteres.');
-      }
-      mensaje.estado = 'fallido';
-      mensaje.error = detalle;
+      mensaje.id_externo = input.idExterno?.trim() ?? `manual:${mensaje.id}`;
+      mensaje.intentos += 1;
+      mensaje.actualizado_en = ahoraLimaISO();
+      registrarEventoMock('sinot_mensajes', mensaje.id, 'whatsapp_confirmado_manual', antes, {
+        estado: mensaje.estado,
+        id_externo: mensaje.id_externo,
+        actor_nombre: sesionActualMock.nombre_completo,
+      });
+      return {
+        ok: true,
+        accion: 'confirmar_manual',
+        proveedor: 'manual',
+        mensaje: {
+          id: mensaje.id,
+          estado: mensaje.estado,
+          id_externo: mensaje.id_externo,
+          enviado_en: mensaje.enviado_en,
+        },
+      };
     }
+    if (mensaje.estado !== 'por_enviar') throw new Error('Solo se puede enviar un mensaje aprobado.');
+    const antes = { estado: mensaje.estado };
+    mensaje.estado = 'enviado';
+    mensaje.error = null;
+    mensaje.enviado_en = ahoraLimaISO();
+    mensaje.id_externo = `mock-${Date.now()}`;
     mensaje.actualizado_en = ahoraLimaISO();
-    registrarEventoMock('sinot_mensajes', mensaje.id, 'mensaje_estado_actualizado', antes, {
+    registrarEventoMock('sinot_mensajes', mensaje.id, 'whatsapp_enviado_meta', antes, {
       estado: mensaje.estado,
-      error: mensaje.error,
-      enviado_en: mensaje.enviado_en,
+      mock: true,
       actor_nombre: sesionActualMock.nombre_completo,
     });
-    return;
+    return {
+      ok: true,
+      accion: 'enviar',
+      proveedor: 'api_meta',
+      mock: true,
+      mensaje: {
+        id: mensaje.id,
+        estado: mensaje.estado,
+        id_externo: mensaje.id_externo,
+        enviado_en: mensaje.enviado_en,
+      },
+    };
   }
 
-  const { error } = await obtenerSupabase().rpc('sinot_mensaje_accion', {
-    p_mensaje_id: input.mensajeId,
-    p_accion: input.accion,
-    p_error: input.error?.trim() || null,
+  const sb = obtenerSupabase();
+  const { data: sesionData, error: sesionError } = await sb.auth.getSession();
+  if (sesionError || !sesionData.session) {
+    throw new Error('No hay una sesión activa para invocar WhatsApp.');
+  }
+
+  const respuesta = await sb.functions.invoke('sinot-whatsapp', {
+    body,
+    headers: { Authorization: `Bearer ${sesionData.session.access_token}` },
+  });
+  if (respuesta.error) throw new Error(respuesta.error.message);
+  const datos = respuesta.data as SinotWhatsappAccionRespuesta | null;
+  if (!datos) throw new Error('La Edge Function no devolvió respuesta.');
+  if (!datos.ok) {
+    const detalle = typeof datos.detalle === 'string' ? datos.detalle : undefined;
+    throw new Error(detalle || datos.error || 'No se pudo ejecutar la acción de WhatsApp.');
+  }
+  return datos;
+}
+
+export async function reintentarMensajeWhatsApp(
+  mensajeId: string,
+): Promise<SinotWhatsappAccionRespuesta> {
+  if (usarMocks()) {
+    exigirRol(['superadmin', 'gerente', 'coordinador'], 'reintentar mensajes de WhatsApp');
+    const mensaje = estadoMock.mensajes.find((item) => item.id === mensajeId);
+    if (!mensaje) throw new Error('Mensaje no encontrado.');
+    if (mensaje.estado !== 'fallido') throw new Error('Solo se puede reintentar un mensaje fallido.');
+    if (mensaje.id_externo) throw new Error('El mensaje ya tiene un envío registrado.');
+    if (mensaje.intentos >= 2) throw new Error('Límite de reintentos alcanzado.');
+
+    const antes = { estado: mensaje.estado, intentos: mensaje.intentos };
+    mensaje.estado = 'por_enviar';
+    mensaje.error = null;
+    mensaje.reclamado_en = null;
+    mensaje.clave_idempotencia = null;
+    mensaje.actualizado_en = ahoraLimaISO();
+    registrarEventoMock('sinot_mensajes', mensaje.id, 'whatsapp_reintento_habilitado', antes, {
+      estado: mensaje.estado,
+      intentos: mensaje.intentos,
+      actor_nombre: sesionActualMock.nombre_completo,
+    });
+    return {
+      ok: true,
+      accion: 'reintentar',
+      mensaje: { id: mensaje.id, estado: mensaje.estado },
+    };
+  }
+
+  const { data, error } = await obtenerSupabase().rpc('sinot_mensaje_reintentar', {
+    p_mensaje_id: mensajeId,
   });
   if (error) throw new Error(error.message);
+  const resultado = data as Record<string, unknown> | null;
+  if (!resultado?.ok) throw new Error('No se pudo habilitar el reintento.');
+  return {
+    ok: true,
+    accion: 'reintentar',
+    mensaje: { id: String(resultado.mensaje_id ?? mensajeId), estado: String(resultado.estado ?? 'por_enviar') },
+  };
+}
+
+function enmascararTelefono(digitos: string): string | null {
+  if (!digitos) return null;
+  if (digitos.length <= 4) return '*'.repeat(digitos.length);
+  return `+${'*'.repeat(Math.max(digitos.length - 4, 2))}${digitos.slice(-4)}`;
 }
 
 export async function listarPlantillasWhatsApp(): Promise<SinotPlantilla[]> {

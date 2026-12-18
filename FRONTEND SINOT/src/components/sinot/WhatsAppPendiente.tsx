@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { ConfirmarDialog } from '@/components/ui/ConfirmarDialog';
 import { VistaCargando, VistaError, VistaVacia } from '@/components/ui/EstadoVista';
-import { botonPeligro, botonPrimario, botonSecundario } from '@/components/ui/botones';
+import { botonPrimario, botonSecundario } from '@/components/ui/botones';
 import {
-  actualizarMensajeWhatsApp,
+  ejecutarAccionWhatsApp,
   esTelefonoWhatsAppValido,
   guardarPlantillaWhatsApp,
   listarMensajesWhatsApp,
   listarPlantillasWhatsApp,
+  reintentarMensajeWhatsApp,
   whatsappHabilitado,
 } from '@/services/sinotService';
 import type {
@@ -31,22 +32,34 @@ const TIPO_LABEL: Record<TipoMensajeSinot, string> = {
 const ESTADO_LABEL: Record<EstadoMensajeSinot, string> = {
   por_aprobar: 'Por aprobar',
   por_enviar: 'Aprobado · por enviar',
+  enviando: 'Enviando',
   enviado: 'Enviado',
   fallido: 'Fallido',
+  incierto: 'Incierto · requiere verificación',
   anulado: 'Anulado',
 };
 
 const EVENTO_LABEL: Record<string, string> = {
   mensaje_creado: 'Mensaje preparado',
   mensaje_estado_actualizado: 'Estado actualizado',
+  whatsapp_aprobado: 'Mensaje aprobado',
+  whatsapp_enlace_preparado: 'Enlace de WhatsApp preparado',
+  whatsapp_confirmado_manual: 'Envío manual confirmado',
+  whatsapp_reintento_habilitado: 'Reintento habilitado',
+  whatsapp_enviado_meta: 'Enviado por Meta',
+  whatsapp_envio_fallido: 'Envío fallido',
+  whatsapp_envio_incierto: 'Envío incierto',
+  whatsapp_anulado: 'Mensaje anulado',
 };
 
 const ESTADOS: (EstadoMensajeSinot | 'todos')[] = [
   'todos',
   'por_aprobar',
   'por_enviar',
+  'enviando',
   'enviado',
   'fallido',
+  'incierto',
   'anulado',
 ];
 
@@ -68,28 +81,49 @@ const VARIABLES_PLANTILLA: Record<TipoMensajeSinot, string[]> = {
 const campo =
   'min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus-visible:outline-blue-700';
 const PAGE_SIZE = 25;
+const MAX_INTENTOS = 2;
 
-function crearEnlaceWhatsApp(mensaje: SinotMensaje): string | null {
-  if (!esTelefonoWhatsAppValido(mensaje.telefono) || !mensaje.telefono) return null;
-  const digitos = mensaje.telefono.replace(/\D/g, '');
-  return `https://wa.me/${digitos}?text=${encodeURIComponent(mensaje.texto)}`;
+function telefonoValido(mensaje: SinotMensaje): boolean {
+  return esTelefonoWhatsAppValido(mensaje.telefono);
 }
 
-function EstadoMensaje({ estado }: { estado: EstadoMensajeSinot }) {
-  const clase =
-    estado === 'enviado'
-      ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
-      : estado === 'fallido'
-        ? 'border-rose-300 bg-rose-50 text-rose-900'
-        : estado === 'anulado'
-          ? 'border-slate-300 bg-slate-100 text-slate-700'
-          : estado === 'por_aprobar'
-            ? 'border-amber-300 bg-amber-50 text-amber-900'
-            : 'border-blue-300 bg-blue-50 text-blue-900';
+function etiquetaTelefono(mensaje: SinotMensaje): { texto: string; valido: boolean } {
+  if (!mensaje.telefono) return { texto: 'Sin teléfono', valido: false };
+  if (!telefonoValido(mensaje)) return { texto: 'Teléfono inválido', valido: false };
+  return { texto: 'Teléfono registrado', valido: true };
+}
+
+function EstadoMensaje({ mensaje }: { mensaje: SinotMensaje }) {
+  const estado = mensaje.estado;
+  const clase = (() => {
+    if (estado === 'enviado') return 'border-emerald-300 bg-emerald-50 text-emerald-900';
+    if (estado === 'fallido') return 'border-rose-300 bg-rose-50 text-rose-900';
+    if (estado === 'anulado') return 'border-slate-300 bg-slate-100 text-slate-700';
+    if (estado === 'por_aprobar') return 'border-amber-300 bg-amber-50 text-amber-900';
+    if (estado === 'incierto') return 'border-orange-300 bg-orange-50 text-orange-900';
+    return 'border-blue-300 bg-blue-50 text-blue-900';
+  })();
+  const tel = etiquetaTelefono(mensaje);
   return (
-    <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${clase}`}>
-      {ESTADO_LABEL[estado]}
-    </span>
+    <div className="flex flex-wrap items-center gap-1.5" aria-label={`Estado: ${ESTADO_LABEL[estado]}`}>
+      <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${clase}`}>
+        {ESTADO_LABEL[estado]}
+      </span>
+      {mensaje.estado_meta && (
+        <span className="inline-flex rounded-full border border-slate-300 bg-white px-2 py-0.5 text-xs font-semibold text-slate-700">
+          {mensaje.estado_meta === 'delivered'
+            ? 'Entregado'
+            : mensaje.estado_meta === 'read'
+              ? 'Leído'
+              : mensaje.estado_meta}
+        </span>
+      )}
+      {!tel.valido && (
+        <span className="inline-flex rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-900">
+          {tel.texto}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -104,8 +138,8 @@ export function SeccionMensajesWhatsApp({ refreshKey = 0 }: { refreshKey?: numbe
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [confirmarEnviado, setConfirmarEnviado] = useState<SinotMensaje | null>(null);
-  const [registrarFallo, setRegistrarFallo] = useState<SinotMensaje | null>(null);
-  const [detalleFallo, setDetalleFallo] = useState('');
+  const [idExternoManual, setIdExternoManual] = useState('');
+  const [enlaces, setEnlaces] = useState<Record<string, string>>({});
 
   const cargar = useCallback(async () => {
     if (!habilitado) return;
@@ -125,34 +159,68 @@ export function SeccionMensajesWhatsApp({ refreshKey = 0 }: { refreshKey?: numbe
     void cargar();
   }, [cargar, habilitado, refreshKey]);
 
-  const habilitarEnvioManual =
-    cola?.modo_envio === 'revision' && cola.proveedor_whatsapp === 'manual';
+  const modoRevision = cola?.modo_envio === 'revision';
+  const proveedorManual = cola?.proveedor_whatsapp === 'manual';
+  const proveedorApiMeta = cola?.proveedor_whatsapp === 'api_meta';
   const totalPaginas = cola ? Math.max(1, Math.ceil(cola.total / PAGE_SIZE)) : 1;
 
-  const ejecutarAccion = async (
-    mensajeId: string,
+  const ejecutar = async (
+    item: SinotMensaje,
     accion: AccionMensajeSinot,
-    detalle?: string,
+    opciones?: { idExterno?: string; mock?: boolean },
   ) => {
     if (procesando) return;
     setProcesando(true);
     setError(null);
     setMensaje(null);
     try {
-      await actualizarMensajeWhatsApp({ mensajeId, accion, error: detalle });
+      const respuesta = await ejecutarAccionWhatsApp({
+        mensajeId: item.id,
+        accion,
+        idExterno: opciones?.idExterno,
+        mock: opciones?.mock,
+      });
+      if (respuesta.duplicado) {
+        setMensaje('El mensaje ya tenía un envío registrado; no se reenvió.');
+      } else if (accion === 'aprobar') {
+        setMensaje('Mensaje aprobado; ahora puedes preparar o enviar el mensaje.');
+      } else if (accion === 'preparar_manual') {
+        setMensaje('Enlace de WhatsApp preparado; el envío aún no se marca como realizado.');
+        const enlace = respuesta.mensaje?.wa_link;
+        if (enlace) setEnlaces((actual) => ({ ...actual, [item.id]: enlace }));
+      } else if (accion === 'confirmar_manual') {
+        setMensaje('Se registró el envío manual.');
+        setEnlaces((actual) => {
+          const siguiente = { ...actual };
+          delete siguiente[item.id];
+          return siguiente;
+        });
+      } else {
+        setMensaje(respuesta.mock ? 'Envío simulado (mock) completado.' : 'Envío por API de Meta completado.');
+      }
       setConfirmarEnviado(null);
-      setRegistrarFallo(null);
-      setDetalleFallo('');
-      setMensaje(
-        accion === 'aprobar'
-          ? 'Mensaje aprobado; ya puedes abrir WhatsApp.'
-          : accion === 'enviado'
-            ? 'Se registró el envío manual.'
-            : 'Se registró el fallo del envío.',
-      );
+      setIdExternoManual('');
       await cargar();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo actualizar el mensaje.');
+      setError(e instanceof Error ? e.message : 'No se pudo ejecutar la acción de WhatsApp.');
+    } finally {
+      setProcesando(false);
+    }
+  };
+
+  const reintentar = async (item: SinotMensaje) => {
+    if (procesando) return;
+    setProcesando(true);
+    setError(null);
+    setMensaje(null);
+    try {
+      const respuesta = await reintentarMensajeWhatsApp(item.id);
+      if (respuesta.mensaje?.estado === 'por_enviar') {
+        setMensaje('Reintento habilitado; el mensaje quedó listo para enviar.');
+      }
+      await cargar();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo habilitar el reintento.');
     } finally {
       setProcesando(false);
     }
@@ -170,11 +238,11 @@ export function SeccionMensajesWhatsApp({ refreshKey = 0 }: { refreshKey?: numbe
             Cola e historial de WhatsApp
           </h2>
           <p className="mt-1 text-xs text-slate-600">
-            {cola?.modo_envio === 'automatico'
+            {!modoRevision
               ? 'Modo automático: seguimiento de estados; esta pantalla no aprueba ni envía.'
-              : habilitarEnvioManual
-                ? 'Modo revisión: coordinación aprueba, abre WhatsApp y registra el resultado.'
-                : 'El envío manual requiere modo revisión y proveedor manual.'}
+              : proveedorManual
+                ? 'Modo revisión: coordinación aprueba, prepara el enlace wa.me y registra el resultado.'
+                : 'Modo revisión: coordinación aprueba y envía con la API de Meta (mock disponible).'}
           </p>
         </div>
         <button
@@ -249,13 +317,15 @@ export function SeccionMensajesWhatsApp({ refreshKey = 0 }: { refreshKey?: numbe
             const eventos = cola.eventos
               .filter((evento) => evento.registro_id === item.id)
               .sort((a, b) => a.creado_en.localeCompare(b.creado_en));
-            const urlWhatsApp = crearEnlaceWhatsApp(item);
-            const telefonoInvalido = !urlWhatsApp;
+            const tel = etiquetaTelefono(item);
+            const digitos = (item.telefono ?? '').replace(/\D/g, '');
+            const reintentoUnico =
+              item.estado === 'fallido' && !item.id_externo && item.intentos < MAX_INTENTOS;
             return (
               <article
                 key={item.id}
                 className={`space-y-2 rounded-xl border p-3 ${
-                  telefonoInvalido ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
+                  !tel.valido ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white'
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -265,76 +335,112 @@ export function SeccionMensajesWhatsApp({ refreshKey = 0 }: { refreshKey?: numbe
                       {TIPO_LABEL[item.tipo]} · Preparado {formatearFechaHoraLima(item.creado_en)}
                     </p>
                   </div>
-                  <EstadoMensaje estado={item.estado} />
+                  <EstadoMensaje mensaje={item} />
                 </div>
 
-                {telefonoInvalido ? (
-                  <p
-                    className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-900"
-                    role="alert"
-                  >
-                    Falta un teléfono válido para esta persona. No se puede aprobar ni abrir el
-                    enlace de WhatsApp.
-                  </p>
-                ) : (
-                  <p className="text-xs text-slate-600">Teléfono: {item.telefono}</p>
-                )}
+                <p className="text-xs text-slate-600">
+                  Teléfono: {tel.texto}
+                  {item.estado !== 'por_aprobar' && digitos.length > 4
+                    ? ` · ${'+' + '*'.repeat(Math.max(digitos.length - 4, 2)) + digitos.slice(-4)}`
+                    : ''}
+                </p>
 
                 <p className="whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-2.5 text-sm text-slate-800">
                   {item.texto}
                 </p>
 
-                {item.enviado_en && (
-                  <p className="text-xs text-emerald-800">
-                    Enviado {formatearFechaHoraLima(item.enviado_en)}
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                  {item.aprobado_en && <span>Aprobado {formatearFechaHoraLima(item.aprobado_en)}</span>}
+                  {item.enviado_en && <span>Enviado {formatearFechaHoraLima(item.enviado_en)}</span>}
+                  {item.entregado_en && <span>Entregado {formatearFechaHoraLima(item.entregado_en)}</span>}
+                  {item.leido_en && <span>Leído {formatearFechaHoraLima(item.leido_en)}</span>}
+                  {item.id_externo && <span>ID externo: {item.id_externo}</span>}
+                  <span>Intentos: {item.intentos}</span>
+                </div>
+
+                {(item.error || item.error_meta) && (
+                  <p className="rounded-lg bg-rose-50 px-2.5 py-2 text-xs text-rose-900">
+                    Motivo del fallo: {item.error_meta || item.error}
                   </p>
                 )}
-                {item.error && (
-                  <p className="rounded-lg bg-rose-50 px-2.5 py-2 text-xs text-rose-900">
-                    Detalle del fallo: {item.error}
+                {item.estado === 'incierto' && (
+                  <p className="rounded-lg bg-orange-50 px-2.5 py-2 text-xs text-orange-900">
+                    No se puede confirmar el envío. Requiere verificación antes de reintentar.
                   </p>
+                )}
+                {enlaces[item.id] && (
+                  <a
+                    href={enlaces[item.id]}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-900"
+                  >
+                    Abrir WhatsApp · envío aún no marcado
+                  </a>
                 )}
 
-                {habilitarEnvioManual && (
+                {modoRevision && (
                   <div className="flex flex-wrap gap-2">
-                    {(item.estado === 'por_aprobar' || item.estado === 'fallido') && (
+                    {item.estado === 'por_aprobar' && (
                       <button
                         type="button"
                         className={botonPrimario}
-                        disabled={procesando || telefonoInvalido}
-                        onClick={() => void ejecutarAccion(item.id, 'aprobar')}
+                        disabled={procesando || !tel.valido}
+                        onClick={() => void ejecutar(item, 'aprobar')}
                       >
-                        {item.estado === 'fallido' ? 'Reaprobar y reintentar' : 'Aprobar'}
+                        Aprobar
                       </button>
                     )}
-                    {item.estado === 'por_enviar' && urlWhatsApp && (
+                    {reintentoUnico && (
+                      <button
+                        type="button"
+                        className={botonPrimario}
+                        disabled={procesando}
+                        onClick={() => void reintentar(item)}
+                      >
+                        Reintento único
+                      </button>
+                    )}
+                    {item.estado === 'por_enviar' && proveedorManual && (
                       <>
-                        <a
-                          href={urlWhatsApp}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={botonPrimario}
-                        >
-                          Abrir WhatsApp
-                        </a>
                         <button
                           type="button"
                           className={botonSecundario}
-                          disabled={procesando}
-                          onClick={() => setConfirmarEnviado(item)}
+                          disabled={procesando || !tel.valido}
+                          onClick={() => void ejecutar(item, 'preparar_manual')}
                         >
-                          Registrar como enviado
+                          Preparar wa.me
                         </button>
                         <button
                           type="button"
-                          className={botonPeligro}
+                          className={botonPrimario}
                           disabled={procesando}
                           onClick={() => {
-                            setDetalleFallo('');
-                            setRegistrarFallo(item);
+                            setConfirmarEnviado(item);
+                            setIdExternoManual('');
                           }}
                         >
-                          Registrar fallo
+                          Registrar como enviado
+                        </button>
+                      </>
+                    )}
+                    {item.estado === 'por_enviar' && proveedorApiMeta && (
+                      <>
+                        <button
+                          type="button"
+                          className={botonPrimario}
+                          disabled={procesando || !tel.valido}
+                          onClick={() => void ejecutar(item, 'enviar', { mock: true })}
+                        >
+                          Enviar (mock)
+                        </button>
+                        <button
+                          type="button"
+                          className={botonSecundario}
+                          disabled={procesando || !tel.valido}
+                          onClick={() => void ejecutar(item, 'enviar')}
+                        >
+                          Enviar por Meta
                         </button>
                       </>
                     )}
@@ -410,38 +516,21 @@ export function SeccionMensajesWhatsApp({ refreshKey = 0 }: { refreshKey?: numbe
         textoConfirmar="Sí, ya fue enviado"
         procesando={procesando}
         onCancelar={() => setConfirmarEnviado(null)}
-        onConfirmar={() => {
-          if (confirmarEnviado) void ejecutarAccion(confirmarEnviado.id, 'enviado');
-        }}
-      />
-      <ConfirmarDialog
-        abierto={Boolean(registrarFallo)}
-        titulo="Registrar fallo de envío"
-        descripcion="Describe el problema ocurrido al intentar enviar el mensaje."
-        textoConfirmar="Guardar fallo"
-        variante="peligro"
-        procesando={procesando}
-        confirmarDeshabilitado={!detalleFallo.trim() || detalleFallo.trim().length > 500}
         detalle={
-          <div>
-            <label htmlFor="detalle-fallo-whatsapp" className="mb-1 block text-sm font-semibold">
-              Detalle (máximo 500 caracteres)
-            </label>
-            <textarea
-              id="detalle-fallo-whatsapp"
-              required
-              maxLength={500}
-              value={detalleFallo}
-              onChange={(event) => setDetalleFallo(event.target.value)}
+          <label htmlFor="id-externo-manual" className="mb-1 block text-sm font-semibold">
+            ID externo (opcional)
+            <input
+              id="id-externo-manual"
               className={campo}
-              rows={3}
+              value={idExternoManual}
+              onChange={(event) => setIdExternoManual(event.target.value)}
+              placeholder="wamid...."
             />
-          </div>
+          </label>
         }
-        onCancelar={() => setRegistrarFallo(null)}
         onConfirmar={() => {
-          if (registrarFallo) {
-            void ejecutarAccion(registrarFallo.id, 'fallido', detalleFallo);
+          if (confirmarEnviado) {
+            void ejecutar(confirmarEnviado, 'confirmar_manual', { idExterno: idExternoManual });
           }
         }}
       />

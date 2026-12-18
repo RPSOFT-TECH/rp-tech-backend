@@ -9,4 +9,5 @@ logs
 capturas
 screenshots
 coverage
+*.tsbuildinfo
 .DS_Store

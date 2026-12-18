@@ -30,8 +30,15 @@ export type AplicaReglamento = 'si' | 'no' | 'por_revisar';
 export type TipoNovedad =
   'falta' | 'permiso' | 'vacaciones' | 'licencia' | 'feriado' | 'ingreso_en_cliente';
 export type TipoMensajeSinot = 'aviso' | 'advertencia' | 'memorandum' | 'correccion';
-export type EstadoMensajeSinot = 'por_aprobar' | 'por_enviar' | 'enviado' | 'fallido' | 'anulado';
-export type AccionMensajeSinot = 'aprobar' | 'enviado' | 'fallido';
+export type EstadoMensajeSinot =
+  | 'por_aprobar'
+  | 'por_enviar'
+  | 'enviando'
+  | 'enviado'
+  | 'fallido'
+  | 'incierto'
+  | 'anulado';
+export type AccionMensajeSinot = 'aprobar' | 'preparar_manual' | 'confirmar_manual' | 'enviar';
 
 export interface UsuarioSesion {
   id: string;
@@ -156,6 +163,16 @@ export interface SinotMensaje {
   error: string | null;
   creado_en: string;
   actualizado_en: string;
+  aprobado_por: string | null;
+  aprobado_en: string | null;
+  intentos: number;
+  reclamado_en: string | null;
+  clave_idempotencia: string | null;
+  parametros_meta: Record<string, unknown>;
+  estado_meta: string | null;
+  entregado_en: string | null;
+  leido_en: string | null;
+  error_meta: string | null;
 }
 
 export interface SinotPlantilla {
@@ -164,6 +181,8 @@ export interface SinotPlantilla {
   tipo: TipoMensajeSinot;
   texto_plantilla: string;
   plantilla_meta_nombre: string | null;
+  plantilla_meta_idioma: string | null;
+  plantilla_meta_variables: string[];
   creado_en: string;
   actualizado_en: string;
 }
@@ -247,4 +266,27 @@ export interface HistorialPersonaRespuesta {
   tardanzas: SinotTardanza[];
   memorandums: SinotMemorandum[];
   eventos: SinotEvento[];
+}
+
+export interface SinotWhatsappAccionRespuesta {
+  ok: boolean;
+  accion?: string;
+  proveedor?: 'manual' | 'api_meta';
+  duplicado?: boolean;
+  motivo?: string;
+  mock?: boolean;
+  resultado?: Record<string, unknown>;
+  mensaje?: {
+    id?: string;
+    estado?: string;
+    estado_meta?: string | null;
+    id_externo?: string | null;
+    enviado_en?: string | null;
+    telefono_enmascarado?: string | null;
+    wa_link?: string | null;
+    reintentable?: boolean;
+    requiere_verificacion?: boolean;
+  };
+  error?: string;
+  detalle?: unknown;
 }
