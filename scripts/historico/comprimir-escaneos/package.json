@@ -1,0 +1,16 @@
+{
+  "name": "comprimir-escaneos",
+  "private": true,
+  "type": "module",
+  "description": "Convierte los escaneos PDF del histórico de RP-TECH a páginas WebP (contrato v2)",
+  "scripts": {
+    "ensayo": "node --env-file=.env comprimir.mjs",
+    "aplicar": "node --env-file=.env comprimir.mjs --aplicar"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.1.0",
+    "@supabase/supabase-js": "2.116.0",
+    "pdfjs-dist": "4.10.38",
+    "sharp": "0.35.4"
+  }
+}
