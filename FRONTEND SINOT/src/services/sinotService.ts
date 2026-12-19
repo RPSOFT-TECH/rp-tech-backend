@@ -44,6 +44,95 @@ const BUCKET_DOCUMENTOS = 'sinot-documentos';
 const MAX_BYTES_ARCHIVO = 5 * 1024 * 1024;
 const TAMANO_PAGINA_MENSAJES = 25;
 const TIPOS_MIME_PERMITIDOS = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+
+/** Catálogo estándar del modelo 0000..0009: no existe la tabla `sinot_motivos`. */
+const CATALOGOS_SINOT_LOCALES: CatalogosSinot = {
+  motivos_decision: [
+    { id: 'mot-dec-1', etiqueta: 'Comisión coordinada previamente' },
+    { id: 'mot-dec-2', etiqueta: 'Emergencia médica acreditada' },
+    { id: 'mot-dec-3', etiqueta: 'Sin justificación válida' },
+    { id: 'mot-dec-4', etiqueta: 'Aviso tardío fuera de tolerancia' },
+  ],
+  motivos_novedad: [
+    { id: 'mot-nov-1', etiqueta: 'Atención temprana en sede de cliente' },
+    { id: 'mot-nov-2', etiqueta: 'Permiso personal aprobado' },
+    { id: 'mot-nov-3', etiqueta: 'Vacaciones programadas' },
+    { id: 'mot-nov-4', etiqueta: 'Licencia médica / descanso' },
+  ],
+  motivos_anulacion: [
+    { id: 'mot-anu-1', etiqueta: 'Error de marcación en huellero' },
+    { id: 'mot-anu-2', etiqueta: 'Novedad no registrada a tiempo' },
+    { id: 'mot-anu-3', etiqueta: 'Feriado o suspensión de jornada' },
+  ],
+  tipos_novedad: [
+    {
+      id: 'ingreso_en_cliente',
+      etiqueta: 'Ingreso en cliente',
+      requiere_hora_llegada: true,
+    },
+    { id: 'falta', etiqueta: 'Falta', requiere_hora_llegada: false },
+    { id: 'permiso', etiqueta: 'Permiso', requiere_hora_llegada: false },
+    { id: 'vacaciones', etiqueta: 'Vacaciones', requiere_hora_llegada: false },
+    { id: 'licencia', etiqueta: 'Licencia', requiere_hora_llegada: false },
+    { id: 'feriado', etiqueta: 'Feriado', requiere_hora_llegada: false },
+  ],
+};
+
+function mapearTardanzaDb(
+  fila: Record<string, unknown>,
+  novedades: AsistenciaNovedad[],
+  telefonosPorPersona: Map<string, string>,
+): SinotTardanza {
+  const persona = fila.persona as
+    | {
+        nombre_mostrar: string;
+        cargo: string | null;
+        area: string;
+        aplica_reglamento: boolean;
+      }
+    | undefined;
+  const personaId = fila.persona_id as string;
+  const novedadIngresoCliente = novedades.find(
+    (novedad) =>
+      novedad.tipo === 'ingreso_en_cliente' &&
+      novedad.persona_id === personaId &&
+      novedad.fecha <= (fila.fecha as string),
+  );
+  if (typeof fila.hora_ingreso !== 'string') {
+    throw new Error(`Tardanza ${String(fila.id)} no tiene hora de ingreso.`);
+  }
+  const accion =
+    fila.accion === 'inasistencia'
+      ? 'inasistencia'
+      : fila.accion === null || fila.accion === 'por_decidir'
+        ? 'ninguna'
+        : (fila.accion as SinotTardanza['accion']);
+  return {
+    id: fila.id as string,
+    empresa_id: fila.empresa_id as string,
+    persona_id: personaId,
+    persona_nombre: persona?.nombre_mostrar ?? 'Persona por confirmar',
+    cargo: persona?.cargo ?? 'Cargo pendiente',
+    area: persona?.area ?? 'por_confirmar',
+    fecha: fila.fecha as string,
+    hora_ingreso: fila.hora_ingreso,
+    minutos: fila.minutos as number,
+    tramo: fila.tramo as SinotTardanza['tramo'],
+    en_cliente: fila.en_cliente as boolean,
+    hora_limite_cliente: novedadIngresoCliente?.hora_limite ?? null,
+    periodo: fila.periodo as string,
+    vez: (fila.vez as number | null) ?? null,
+    accion,
+    estado: fila.estado as SinotTardanza['estado'],
+    motivo: (fila.motivo as string | null) ?? null,
+    decidido_por: (fila.decidido_por as string | null) ?? null,
+    aplica_reglamento: persona?.aplica_reglamento ? 'si' : 'no',
+    telefono: telefonosPorPersona.get(personaId) ?? null,
+    creado_en: fila.creado_en as string,
+    actualizado_en: fila.actualizado_en as string,
+  };
+}
+
 const PerfilSesionSchema = z.object({
   id: z.string().uuid(),
   empresa_id: z.string().uuid(),
@@ -674,47 +763,7 @@ export async function obtenerCatalogosSinot(): Promise<CatalogosSinot> {
   if (usarMocks()) {
     return CATALOGOS_MOCK;
   }
-  const sb = obtenerSupabase();
-  const sesion = await obtenerSesionActual();
-  const { data, error } = await sb
-    .from('sinot_motivos')
-    .select('id, tipo, nombre, orden')
-    .eq('empresa_id', sesion.empresa_id)
-    .eq('activo', true)
-    .order('orden')
-    .order('nombre');
-  if (error) throw new Error(error.message);
-
-  const opciones = (data ?? []).map(({ id, tipo, nombre }) => ({
-    id,
-    tipo,
-    etiqueta: nombre,
-  }));
-  const tipos_novedad: CatalogosSinot['tipos_novedad'] = [
-    { id: 'falta', etiqueta: 'Falta', requiere_hora_llegada: false },
-    { id: 'permiso', etiqueta: 'Permiso', requiere_hora_llegada: false },
-    { id: 'vacaciones', etiqueta: 'Vacaciones', requiere_hora_llegada: false },
-    { id: 'licencia', etiqueta: 'Licencia', requiere_hora_llegada: false },
-    { id: 'feriado', etiqueta: 'Feriado', requiere_hora_llegada: false },
-    {
-      id: 'ingreso_en_cliente',
-      etiqueta: 'Ingreso en cliente',
-      requiere_hora_llegada: true,
-    },
-  ];
-
-  return {
-    motivos_decision: opciones
-      .filter((opcion) => opcion.tipo === 'decision')
-      .map(({ id, etiqueta }) => ({ id, etiqueta })),
-    motivos_novedad: opciones
-      .filter((opcion) => opcion.tipo === 'novedad')
-      .map(({ id, etiqueta }) => ({ id, etiqueta })),
-    motivos_anulacion: opciones
-      .filter((opcion) => opcion.tipo === 'anulacion')
-      .map(({ id, etiqueta }) => ({ id, etiqueta })),
-    tipos_novedad,
-  };
+  return CATALOGOS_SINOT_LOCALES;
 }
 
 export async function recalcularDia(fecha: string): Promise<void> {
@@ -884,55 +933,9 @@ export async function obtenerBandejaDia(fecha: string): Promise<BandejaDiaRespue
     } satisfies AsistenciaNovedad;
   });
 
-  const tardanzas = (tardanzasResultado.data ?? []).map((fila: Record<string, unknown>) => {
-    const persona = fila.persona as
-      | {
-          nombre_mostrar: string;
-          cargo: string | null;
-          area: string;
-          aplica_reglamento: boolean;
-        }
-      | undefined;
-    const novedadIngresoCliente = novedades.find(
-      (novedad) =>
-        novedad.tipo === 'ingreso_en_cliente' &&
-        novedad.persona_id === fila.persona_id &&
-        novedad.fecha <= fecha,
-    );
-    if (typeof fila.hora_ingreso !== 'string') {
-      throw new Error(`Tardanza ${String(fila.id)} no tiene hora de ingreso.`);
-    }
-    const accion =
-      fila.accion === 'inasistencia'
-        ? 'inasistencia'
-        : fila.accion === null || fila.accion === 'por_decidir'
-          ? 'ninguna'
-          : (fila.accion as SinotTardanza['accion']);
-    return {
-      id: fila.id as string,
-      empresa_id: fila.empresa_id as string,
-      persona_id: fila.persona_id as string,
-      persona_nombre: persona?.nombre_mostrar ?? 'Persona por confirmar',
-      cargo: persona?.cargo ?? 'Cargo pendiente',
-      area: persona?.area ?? 'por_confirmar',
-      fecha: fila.fecha as string,
-      hora_ingreso: fila.hora_ingreso,
-      minutos: fila.minutos as number,
-      tramo: fila.tramo as SinotTardanza['tramo'],
-      en_cliente: fila.en_cliente as boolean,
-      hora_limite_cliente: novedadIngresoCliente?.hora_limite ?? null,
-      periodo: fila.periodo as string,
-      vez: (fila.vez as number | null) ?? null,
-      accion,
-      estado: fila.estado as SinotTardanza['estado'],
-      motivo: (fila.motivo as string | null) ?? null,
-      decidido_por: (fila.decidido_por as string | null) ?? null,
-      aplica_reglamento: persona?.aplica_reglamento ? 'si' : 'no',
-      telefono: telefonosPorPersona.get(fila.persona_id as string) ?? null,
-      creado_en: fila.creado_en as string,
-      actualizado_en: fila.actualizado_en as string,
-    } satisfies SinotTardanza;
-  });
+  const tardanzas = (tardanzasResultado.data ?? []).map((fila: Record<string, unknown>) =>
+    mapearTardanzaDb(fila, novedades, telefonosPorPersona),
+  );
 
   return {
     fecha,
@@ -1454,8 +1457,151 @@ export async function obtenerHistorialPersona(
       eventos,
     };
   }
-  // TODO(backend): consultar sinot_tardanzas, sinot_memorandums y sinot_eventos filtrando por persona_id y empresa_id.
-  throw new Error('TODO(backend): consultar historial por persona.');
+  const sb = obtenerSupabase();
+  const sesion = await obtenerSesionActual();
+  const [personaResultado, configuracionResultado, contactoResultado] = await Promise.all([
+    sb
+      .from('asistencia_personas')
+      .select('id, empresa_id, nombre_mostrar, cargo, area, aplica_reglamento')
+      .eq('id', personaId)
+      .eq('empresa_id', sesion.empresa_id)
+      .maybeSingle(),
+    sb
+      .from('sinot_configuracion')
+      .select('periodo_conteo')
+      .eq('empresa_id', sesion.empresa_id)
+      .maybeSingle(),
+    sb
+      .from('asistencia_personas_contacto')
+      .select('telefono_whatsapp')
+      .eq('empresa_id', sesion.empresa_id)
+      .eq('persona_id', personaId)
+      .maybeSingle(),
+  ]);
+  if (personaResultado.error) throw new Error(personaResultado.error.message);
+  if (!personaResultado.data) throw new Error('Persona no encontrada.');
+  if (configuracionResultado.error) throw new Error(configuracionResultado.error.message);
+  if (contactoResultado.error) throw new Error(contactoResultado.error.message);
+
+  const telefonoContacto =
+    typeof contactoResultado.data?.telefono_whatsapp === 'string'
+      ? contactoResultado.data.telefono_whatsapp
+      : null;
+  const persona: AsistenciaPersona = {
+    ...personaResultado.data,
+    telefono: telefonoContacto,
+  };
+  const telefonosPorPersona = new Map<string, string>(
+    telefonoContacto ? [[personaId, telefonoContacto]] : [],
+  );
+
+  const { data: tardanzasData, error: tardanzasError } = await sb
+    .from('sinot_tardanzas')
+    .select(
+      '*, persona:asistencia_personas!sinot_tardanzas_persona_fk(nombre_mostrar,cargo,area,aplica_reglamento)',
+    )
+    .eq('empresa_id', sesion.empresa_id)
+    .eq('persona_id', personaId)
+    .order('fecha', { ascending: false });
+  if (tardanzasError) throw new Error(tardanzasError.message);
+
+  const { data: novedadesData, error: novedadesError } = await sb
+    .from('asistencia_novedades')
+    .select('id, empresa_id, persona_id, tipo, desde, hora_llegada, hora_limite, detalle, creado_en')
+    .eq('empresa_id', sesion.empresa_id)
+    .eq('persona_id', personaId)
+    .eq('tipo', 'ingreso_en_cliente')
+    .order('desde', { ascending: false });
+  if (novedadesError) throw new Error(novedadesError.message);
+
+  const novedades: AsistenciaNovedad[] = (novedadesData ?? []).map(
+    (fila: Record<string, unknown>) => ({
+      id: fila.id as string,
+      empresa_id: fila.empresa_id as string,
+      persona_id: (fila.persona_id as string | null) ?? null,
+      persona_nombre: persona.nombre_mostrar,
+      tipo: fila.tipo as TipoNovedad,
+      fecha: fila.desde as string,
+      hora_llegada: (fila.hora_llegada as string | null) ?? null,
+      hora_limite: (fila.hora_limite as string | null) ?? null,
+      motivo: (fila.detalle as string | null) ?? '',
+      creado_por: 'Usuario sin nombre',
+      creado_en: fila.creado_en as string,
+    }),
+  );
+  const tardanzas = (tardanzasData ?? []).map((fila: Record<string, unknown>) =>
+    mapearTardanzaDb(fila, novedades, telefonosPorPersona),
+  );
+
+  const { data: memorandumsData, error: memorandumsError } = await sb
+    .from('sinot_memorandums')
+    .select('*')
+    .eq('empresa_id', sesion.empresa_id)
+    .eq('persona_id', personaId)
+    .order('creado_en', { ascending: false });
+  if (memorandumsError) throw new Error(memorandumsError.message);
+  const memorandums = (memorandumsData ?? []) as SinotMemorandum[];
+
+  const idsRelacionados = [
+    ...tardanzas.map((tardanza) => tardanza.id),
+    ...memorandums.map((memorandum) => memorandum.id),
+  ];
+  let eventos: SinotEvento[] = [];
+  if (idsRelacionados.length > 0) {
+    const { data: eventosData, error: eventosError } = await sb
+      .from('sinot_eventos')
+      .select('id, empresa_id, tabla, registro_id, accion, antes, despues, usuario_id, creado_en')
+      .eq('empresa_id', sesion.empresa_id)
+      .in('registro_id', idsRelacionados)
+      .order('creado_en', { ascending: false });
+    if (eventosError) throw new Error(eventosError.message);
+    eventos = (eventosData ?? []).map((fila: Record<string, unknown>) => {
+      const despues =
+        fila.despues && typeof fila.despues === 'object'
+          ? (fila.despues as Record<string, unknown>)
+          : null;
+      return {
+        id: fila.id as string,
+        empresa_id: fila.empresa_id as string,
+        tabla: fila.tabla as string,
+        registro_id: fila.registro_id as string,
+        accion: fila.accion as string,
+        antes:
+          fila.antes && typeof fila.antes === 'object'
+            ? (fila.antes as Record<string, unknown>)
+            : null,
+        despues,
+        usuario_id: (fila.usuario_id as string | null) ?? null,
+        usuario_nombre:
+          typeof despues?.actor_nombre === 'string' ? despues.actor_nombre : 'Sistema',
+        creado_en: fila.creado_en as string,
+      } satisfies SinotEvento;
+    });
+  }
+
+  const hoy = hoyLimaISO();
+  const periodoConfigurado = (configuracionResultado.data?.periodo_conteo ?? 'mes') as PeriodoConteo;
+  const rango = periodoConfigurado === 'semana' ? rangoSemanaLima(hoy) : null;
+  const periodo = periodoConfigurado === 'semana' ? periodoSemanaLima(hoy) : periodoMesLima(hoy);
+  const perteneceAlPeriodo = (fecha: string) =>
+    rango ? fecha >= rango.inicio && fecha <= rango.fin : fecha.startsWith(periodo);
+  const conteoPeriodo = tardanzas.filter(
+    (tardanza) =>
+      perteneceAlPeriodo(tardanza.fecha) &&
+      tardanza.tramo !== 'a_tiempo' &&
+      tardanza.estado !== 'anulada' &&
+      tardanza.estado !== 'por_decidir' &&
+      tardanza.estado !== 'no_autorizada',
+  ).length;
+
+  return {
+    persona,
+    periodo_actual: periodo,
+    conteo_periodo: conteoPeriodo,
+    tardanzas,
+    memorandums,
+    eventos,
+  };
 }
 
 export async function obtenerConfiguracionSinot(): Promise<{
