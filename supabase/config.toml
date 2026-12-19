@@ -485,6 +485,12 @@ verify_jwt = false
 [functions.sinot-whatsapp]
 enabled = true
 verify_jwt = true
+
+# Webhook WhatsApp Cloud API (SINOT-WA-T04). verify_jwt=false: Meta autentica
+# GET con SINOT_WHATSAPP_VERIFY_TOKEN y POST con firma HMAC SHA-256.
+[functions.sinot-whatsapp-webhook]
+enabled = true
+verify_jwt = false
 # ---------------------------------------------------------------------------
 # Ajustes por proyecto en la nube. "npx supabase config push --remote=<ref>"
 # toma lo de arriba y, encima, lo del bloque cuyo project_id coincide.
