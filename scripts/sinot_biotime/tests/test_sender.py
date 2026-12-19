@@ -1,14 +1,15 @@
-﻿import io
+import io
 import json
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from sender import ResultadoEnvio, enviar_lote
+from sender import ResultadoEnvio, enviar_lote, resumir_respuesta_error, sanitizar_payload_para_log
 import enviar_sinot
+import e2e_local
 
 
 def _limpiar_env():
@@ -61,6 +62,59 @@ class TestSender(unittest.TestCase):
         self.assertFalse(res.ok)
         self.assertIsNone(res.status)
         self.assertIn("conexion", (res.error or "").lower())
+
+    def test_dry_run_anonimiza_pii_sin_mutar_payload(self):
+        payload = {
+            "agente": "pc-recepcion",
+            "enviado_en": "2026-12-14T10:30:00-05:00",
+            "marcaciones": [
+                {
+                    "id_biotime": 42,
+                    "codigo": "EMP-9988",
+                    "nombre": "Apellido/Nombre Sensible",
+                    "fecha_hora": "2026-12-14 08:52:00",
+                    "tipo": "0",
+                    "terminal": "K14",
+                }
+            ],
+        }
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            res = enviar_lote(url="https://x.test/f", clave="SECRETA", empresa_id="emp-1", payload=payload, dry_run=True)
+        out = buf.getvalue()
+        self.assertTrue(res.ok)
+        self.assertIn('"id_biotime": 42', out)
+        self.assertIn('"fecha_hora": "2026-12-14 08:52:00"', out)
+        self.assertIn("***ANONIMIZADO***", out)
+        self.assertNotIn("Apellido/Nombre Sensible", out)
+        self.assertNotIn("EMP-9988", out)
+        self.assertNotIn("SECRETA", out)
+        # El payload original no debe ser mutado
+        self.assertEqual(payload["marcaciones"][0]["nombre"], "Apellido/Nombre Sensible")
+        self.assertEqual(payload["marcaciones"][0]["codigo"], "EMP-9988")
+
+    def test_resumir_respuesta_error_filtra_datos_sensibles(self):
+        cruda = {
+            "ok": False,
+            "error": "error_procesamiento",
+            "recibidas": 2,
+            "insertadas": 1,
+            "repetidas": 0,
+            "raw": "token=SECRETO_XYZ nombre=Persona Real",
+            "detalle": "dato sensible no permitido",
+            "errores": [
+                {"indice": 1, "motivo": "fecha_hora inválida", "nombre": "Persona Real", "codigo": "12345"}
+            ],
+        }
+        resumen = resumir_respuesta_error(cruda)
+        texto = json.dumps(resumen, ensure_ascii=False)
+        self.assertEqual(resumen["error"], "error_procesamiento")
+        self.assertEqual(resumen["errores_total"], 1)
+        self.assertEqual(resumen["errores"], [{"indice": 1, "motivo": "fecha_hora inválida"}])
+        self.assertNotIn("SECRETO_XYZ", texto)
+        self.assertNotIn("Persona Real", texto)
+        self.assertNotIn("12345", texto)
+        self.assertNotIn("dato sensible", texto)
 
 
 class TestMainDryRun(unittest.TestCase):
@@ -144,6 +198,78 @@ class TestMainDryRun(unittest.TestCase):
                     code = enviar_sinot.main(["--env", str(env)])
             self.assertEqual(code, 1)
             self.assertFalse(estado.exists())
+
+    def test_lote_parcial_con_errores_no_avanza_estado(self):
+        with tempfile.TemporaryDirectory() as td:
+            db = self._mk_db(td)
+            estado = Path(td) / "estado.json"
+            estado.write_text(json.dumps({"ultimo_id_biotime": 5}), encoding="utf-8")
+            env = self._env_base(td, db=db, estado=estado)
+            parcial = ResultadoEnvio(
+                ok=True,
+                status=200,
+                respuesta={
+                    "ok": True,
+                    "recibidas": 2,
+                    "insertadas": 1,
+                    "repetidas": 0,
+                    "personas_nuevas": 0,
+                    "errores": [{"id_biotime": 11, "error": "hora_invalida"}],
+                    "lote_id": "L-PARCIAL",
+                },
+            )
+            with patch("enviar_sinot.enviar_lote", return_value=parcial):
+                out_buf, err_buf = io.StringIO(), io.StringIO()
+                with redirect_stdout(out_buf), redirect_stderr(err_buf):
+                    code = enviar_sinot.main(["--env", str(env)])
+            self.assertEqual(code, 1)
+            self.assertIn("error(es) individuales", err_buf.getvalue())
+            data = json.loads(estado.read_text(encoding="utf-8"))
+            self.assertEqual(data["ultimo_id_biotime"], 5)
+
+    def test_respuesta_sin_lista_errores_valida_no_avanza_estado(self):
+        for respuesta_invalida in (
+            {"ok": True, "recibidas": 2, "insertadas": 2, "lote_id": "L-SIN-ERR"},
+            {"ok": True, "recibidas": 2, "insertadas": 2, "errores": None, "lote_id": "L-NULL-ERR"},
+            {"ok": True, "recibidas": 2, "insertadas": 2, "errores": "ninguno", "lote_id": "L-STR-ERR"},
+        ):
+            with self.subTest(respuesta=respuesta_invalida):
+                _limpiar_env()
+                with tempfile.TemporaryDirectory() as td:
+                    db = self._mk_db(td)
+                    estado = Path(td) / "estado.json"
+                    estado.write_text(json.dumps({"ultimo_id_biotime": 5}), encoding="utf-8")
+                    env = self._env_base(td, db=db, estado=estado)
+                    res = ResultadoEnvio(ok=True, status=200, respuesta=respuesta_invalida)
+                    with patch("enviar_sinot.enviar_lote", return_value=res):
+                        out_buf, err_buf = io.StringIO(), io.StringIO()
+                        with redirect_stdout(out_buf), redirect_stderr(err_buf):
+                            code = enviar_sinot.main(["--env", str(env)])
+                    self.assertEqual(code, 1)
+                    self.assertIn("lista válida de errores", err_buf.getvalue())
+                    data = json.loads(estado.read_text(encoding="utf-8"))
+                    self.assertEqual(data["ultimo_id_biotime"], 5)
+
+    def test_e2e_local_valida_url_estricta(self):
+        self.assertEqual(
+            e2e_local.validar_url_local("http://127.0.0.1:54321/functions/v1/sinot-marcaciones"),
+            "http://127.0.0.1:54321/functions/v1/sinot-marcaciones",
+        )
+        self.assertEqual(
+            e2e_local.validar_url_local("http://localhost:54321/functions/v1/sinot-marcaciones"),
+            "http://localhost:54321/functions/v1/sinot-marcaciones",
+        )
+        for mala in (
+            "https://example.supabase.co/functions/v1/sinot-marcaciones",
+            "https://127.0.0.1:54321/functions/v1/sinot-marcaciones",
+            "http://127.0.0.1.evil.test:54321/functions/v1/sinot-marcaciones",
+            "http://127.0.0.1/functions/v1/sinot-marcaciones",
+            "http://127.0.0.1:9999/functions/v1/sinot-marcaciones",
+            "http://user:pass@127.0.0.1:54321/functions/v1/sinot-marcaciones",
+        ):
+            with self.subTest(url=mala):
+                with self.assertRaises(ValueError):
+                    e2e_local.validar_url_local(mala)
 
 
 if __name__ == "__main__":
