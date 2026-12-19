@@ -133,6 +133,266 @@ function mapearTardanzaDb(
   };
 }
 
+type FilaDb = Record<string, unknown>;
+
+const SELECT_MEMORANDUM =
+  '*, persona:asistencia_personas!sinot_memorandums_persona_fk(nombre_mostrar,nombre_corto,cargo,area)';
+
+function mapearEventoDb(fila: FilaDb): SinotEvento {
+  const despues =
+    fila.despues && typeof fila.despues === 'object'
+      ? (fila.despues as Record<string, unknown>)
+      : null;
+  return {
+    id: fila.id as string,
+    empresa_id: fila.empresa_id as string,
+    tabla: fila.tabla as string,
+    registro_id: fila.registro_id as string,
+    accion: fila.accion as string,
+    antes:
+      fila.antes && typeof fila.antes === 'object' ? (fila.antes as Record<string, unknown>) : null,
+    despues,
+    usuario_id: (fila.usuario_id as string | null) ?? null,
+    usuario_nombre: typeof despues?.actor_nombre === 'string' ? despues.actor_nombre : 'Sistema',
+    creado_en: fila.creado_en as string,
+  };
+}
+
+/**
+ * El modelo 0000..0009 no persiste persona_nombre, cargo, area, se_nego_a_firmar,
+ * motivo_anulacion ni el plazo de descargo: se derivan de la relación, los
+ * eventos y entregado_en. La ruta de la foto de explicación se llama
+ * `explicacion_ruta` en BD y `explicacion_foto_ruta` en la UI.
+ */
+function mapearMemorandumDb(fila: FilaDb, motivoAnulacion: string | null = null): SinotMemorandum {
+  const persona = fila.persona as
+    | { nombre_mostrar?: string; nombre_corto?: string; cargo?: string | null; area?: string }
+    | undefined;
+  const entregadoEn = typeof fila.entregado_en === 'string' ? fila.entregado_en : null;
+  const plazoHasta = entregadoEn
+    ? `${siguienteDiaLaboralISO(entregadoEn.slice(0, 10))}T18:00:00-05:00`
+    : null;
+  const testigo = typeof fila.testigo === 'string' ? fila.testigo : null;
+  return {
+    id: fila.id as string,
+    empresa_id: fila.empresa_id as string,
+    numero: fila.numero as string,
+    persona_id: fila.persona_id as string,
+    persona_nombre: persona?.nombre_mostrar ?? persona?.nombre_corto ?? 'Persona por confirmar',
+    cargo: persona?.cargo ?? 'Cargo pendiente',
+    area: persona?.area ?? 'por_confirmar',
+    periodo: fila.periodo as string,
+    numero_acumulado: fila.numero_acumulado as number,
+    estado: fila.estado as SinotMemorandum['estado'],
+    validado_por: (fila.validado_por as string | null) ?? null,
+    validado_en: (fila.validado_en as string | null) ?? null,
+    pdf_ruta: (fila.pdf_ruta as string | null) ?? null,
+    pdf_sha256: (fila.pdf_sha256 as string | null) ?? null,
+    impreso_en: (fila.impreso_en as string | null) ?? null,
+    entregado_en: entregadoEn,
+    foto_cargo_ruta: (fila.foto_cargo_ruta as string | null) ?? null,
+    se_nego_a_firmar: Boolean(testigo),
+    testigo,
+    explicacion: (fila.explicacion as string | null) ?? null,
+    explicacion_foto_ruta: (fila.explicacion_ruta as string | null) ?? null,
+    plazo_explicacion_hasta: plazoHasta,
+    plazo_explicacion_vencido: Boolean(plazoHasta && ahoraLimaISO() >= plazoHasta),
+    resultado_por: (fila.resultado_por as string | null) ?? null,
+    resultado_en: (fila.resultado_en as string | null) ?? null,
+    motivo_anulacion: motivoAnulacion,
+    creado_en: fila.creado_en as string,
+    actualizado_en: fila.actualizado_en as string,
+  };
+}
+
+function filtrarMemorandums(
+  lista: SinotMemorandum[],
+  filtro: FiltroMemorandum,
+): SinotMemorandum[] {
+  const ordenados = [...lista];
+  switch (filtro) {
+    case 'por_validar':
+      return ordenados.filter((m) => m.estado === 'por_validar');
+    case 'por_imprimir':
+      return ordenados.filter((m) => m.estado === 'por_imprimir');
+    case 'impresos':
+      return ordenados.filter((m) => m.estado === 'impreso');
+    case 'por_entregar':
+      return ordenados.filter((m) => m.estado === 'impreso' && !m.entregado_en);
+    case 'plazo_vencido':
+      return ordenados.filter((m) => m.estado === 'entregado' && m.plazo_explicacion_vencido);
+    case 'entregados':
+      return ordenados.filter((m) => m.estado === 'entregado');
+    case 'firme':
+      return ordenados.filter((m) => m.estado === 'firme');
+    case 'sin_efecto':
+      return ordenados.filter((m) => m.estado === 'sin_efecto');
+    case 'anulado':
+      return ordenados.filter((m) => m.estado === 'anulado');
+    default:
+      return ordenados;
+  }
+}
+
+async function cargarMemorandums(empresaId: string): Promise<SinotMemorandum[]> {
+  const sb = obtenerSupabase();
+  const { data, error } = await sb
+    .from('sinot_memorandums')
+    .select(SELECT_MEMORANDUM)
+    .eq('empresa_id', empresaId)
+    .order('creado_en', { ascending: false });
+  if (error) throw new Error(error.message);
+  const filas = (data ?? []) as FilaDb[];
+  const ids = filas.map((fila) => fila.id as string);
+  const motivos = new Map<string, string>();
+  if (ids.length > 0) {
+    const { data: eventos, error: errorEventos } = await sb
+      .from('sinot_eventos')
+      .select('registro_id, accion, despues')
+      .eq('empresa_id', empresaId)
+      .eq('accion', 'memorandum_anulado')
+      .in('registro_id', ids);
+    if (errorEventos) throw new Error(errorEventos.message);
+    for (const evento of (eventos ?? []) as FilaDb[]) {
+      const despues = evento.despues as Record<string, unknown> | null;
+      if (typeof despues?.motivo === 'string') {
+        motivos.set(evento.registro_id as string, despues.motivo);
+      }
+    }
+  }
+  return filas.map((fila) => mapearMemorandumDb(fila, motivos.get(fila.id as string) ?? null));
+}
+
+async function cargarMemorandumPorId(id: string, empresaId: string): Promise<SinotMemorandum> {
+  const lista = await cargarMemorandums(empresaId);
+  const memorandum = lista.find((item) => item.id === id);
+  if (!memorandum) throw new Error('Memorándum no encontrado.');
+  return memorandum;
+}
+
+type SupabaseClientLocal = ReturnType<typeof obtenerSupabase>;
+
+async function cargarConfiguracionSinot(
+  sb: SupabaseClientLocal,
+  empresaId: string,
+): Promise<SinotConfiguracion> {
+  const [configuracionResultado, asistenciaResultado] = await Promise.all([
+    sb.from('sinot_configuracion').select('*').eq('empresa_id', empresaId).maybeSingle(),
+    sb
+      .from('asistencia_configuracion')
+      .select(
+        'hora_entrada, tolerancia_minutos, ingreso_hasta, limite_en_cliente, leve_hasta, grave_hasta, muy_grave_hasta',
+      )
+      .eq('empresa_id', empresaId)
+      .maybeSingle(),
+  ]);
+  if (configuracionResultado.error) throw new Error(configuracionResultado.error.message);
+  if (asistenciaResultado.error) throw new Error(asistenciaResultado.error.message);
+  const configuracionDb = configuracionResultado.data;
+  if (!configuracionDb) throw new Error('La empresa no tiene configuracion SINOT.');
+  const asistenciaDb = asistenciaResultado.data;
+  if (!asistenciaDb) throw new Error('La empresa no tiene configuracion de asistencia.');
+
+  const tolerancia = asistenciaDb.tolerancia_minutos;
+  const leveHasta = asistenciaDb.leve_hasta;
+  const graveHasta = asistenciaDb.grave_hasta;
+  const muyGraveHasta = asistenciaDb.muy_grave_hasta;
+  return {
+    id: configuracionDb.id,
+    empresa_id: configuracionDb.empresa_id,
+    periodo_conteo: configuracionDb.periodo_conteo,
+    hora_envio: configuracionDb.hora_envio,
+    modo_envio: configuracionDb.modo_envio,
+    proveedor_whatsapp: configuracionDb.proveedor_whatsapp,
+    formato_numeracion: configuracionDb.formato_numeracion,
+    hora_ingreso_estandar: asistenciaDb.hora_entrada,
+    hora_corte_ingreso: asistenciaDb.ingreso_hasta,
+    tramos: [
+      {
+        tramo: 'a_tiempo',
+        etiqueta: 'A tiempo',
+        min_desde: 0,
+        min_hasta: tolerancia,
+        descripcion: `Hasta ${tolerancia} minutos de tolerancia.`,
+      },
+      {
+        tramo: 'leve',
+        etiqueta: 'Leve',
+        min_desde: tolerancia + 1,
+        min_hasta: leveHasta,
+        descripcion: `De ${tolerancia + 1} a ${leveHasta} minutos.`,
+      },
+      {
+        tramo: 'grave',
+        etiqueta: 'Grave',
+        min_desde: leveHasta + 1,
+        min_hasta: graveHasta,
+        descripcion: `De ${leveHasta + 1} a ${graveHasta} minutos.`,
+      },
+      {
+        tramo: 'muy_grave',
+        etiqueta: 'Muy grave',
+        min_desde: graveHasta + 1,
+        min_hasta: muyGraveHasta,
+        descripcion: `De ${graveHasta + 1} a ${muyGraveHasta} minutos.`,
+      },
+      {
+        tramo: 'fuera_de_hora',
+        etiqueta: 'Fuera de hora',
+        min_desde: muyGraveHasta + 1,
+        min_hasta: null,
+        descripcion: `Más de ${muyGraveHasta} minutos.`,
+      },
+    ],
+    creado_en: configuracionDb.creado_en,
+    actualizado_en: configuracionDb.actualizado_en,
+  };
+}
+
+/** Los documentos privados viven bajo <empresa_id>/... en `sinot-documentos`. */
+async function subirArchivoDocumento(
+  archivo: File,
+  prefijo: string,
+  empresaId: string,
+): Promise<string> {
+  const error = validarArchivoDocumento(archivo);
+  if (error) throw new Error(error);
+  if (usarMocks()) {
+    return `${BUCKET_DOCUMENTOS}/demo/${prefijo}-${Date.now()}-${archivo.name}`;
+  }
+  const nombre = archivo.name.replace(/[^A-Za-z0-9._-]/g, '-');
+  const carpeta = prefijo.replace(/[^A-Za-z0-9._-]/g, '-');
+  const ruta = `${empresaId}/${carpeta}/${Date.now()}-${nombre}`;
+  const { error: uploadErr } = await obtenerSupabase()
+    .storage.from(BUCKET_DOCUMENTOS)
+    .upload(ruta, archivo, { contentType: archivo.type, upsert: false });
+  if (uploadErr) throw new Error(uploadErr.message);
+  return ruta;
+}
+
+/** Invoca una Edge Function con la sesión del usuario; nunca con claves de servicio. */
+async function invocarFuncionConSesion(
+  nombre: string,
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const sb = obtenerSupabase();
+  const { data: sesionData, error: sesionError } = await sb.auth.getSession();
+  if (sesionError || !sesionData.session) {
+    throw new Error('No hay una sesión activa para ejecutar esta acción.');
+  }
+  const respuesta = await sb.functions.invoke(nombre, {
+    body,
+    headers: { Authorization: `Bearer ${sesionData.session.access_token}` },
+  });
+  if (respuesta.error) throw new Error(respuesta.error.message);
+  const datos = respuesta.data as Record<string, unknown> | null;
+  if (!datos) throw new Error('La Edge Function no devolvió respuesta.');
+  if (datos.ok === false) {
+    throw new Error(typeof datos.error === 'string' ? datos.error : 'No se pudo completar la acción.');
+  }
+  return datos;
+}
+
 const PerfilSesionSchema = z.object({
   id: z.string().uuid(),
   empresa_id: z.string().uuid(),
@@ -803,44 +1063,30 @@ export async function obtenerBandejaDia(fecha: string): Promise<BandejaDiaRespue
   }
   const sb = obtenerSupabase();
   const sesion = await obtenerSesionActual();
-  const [
-    configuracionResultado,
-    asistenciaResultado,
-    tardanzasResultado,
-    novedadesResultado,
-    contactosResultado,
-  ] = await Promise.all([
-    sb.from('sinot_configuracion').select('*').eq('empresa_id', sesion.empresa_id).maybeSingle(),
-    sb
-      .from('asistencia_configuracion')
-      .select(
-        'hora_entrada, tolerancia_minutos, ingreso_hasta, limite_en_cliente, leve_hasta, grave_hasta, muy_grave_hasta',
-      )
-      .eq('empresa_id', sesion.empresa_id)
-      .maybeSingle(),
-    sb
-      .from('sinot_tardanzas')
-      .select(
-        '*, persona:asistencia_personas!sinot_tardanzas_persona_fk(nombre_mostrar,cargo,area,aplica_reglamento)',
-      )
-      .eq('empresa_id', sesion.empresa_id)
-      .eq('fecha', fecha)
-      .order('fecha'),
-    sb
-      .from('asistencia_novedades')
-      .select(
-        '*, persona:asistencia_personas!asistencia_novedades_persona_id_fkey(nombre_mostrar), registrador:perfiles!asistencia_novedades_registrado_por_fkey(nombre_completo)',
-      )
-      .eq('empresa_id', sesion.empresa_id)
-      .lte('desde', fecha)
-      .gte('hasta', fecha),
-    sb
-      .from('asistencia_personas_contacto')
-      .select('persona_id, telefono_whatsapp')
-      .eq('empresa_id', sesion.empresa_id),
-  ]);
-  if (configuracionResultado.error) throw new Error(configuracionResultado.error.message);
-  if (asistenciaResultado.error) throw new Error(asistenciaResultado.error.message);
+  const [configuracion, tardanzasResultado, novedadesResultado, contactosResultado] =
+    await Promise.all([
+      cargarConfiguracionSinot(sb, sesion.empresa_id),
+      sb
+        .from('sinot_tardanzas')
+        .select(
+          '*, persona:asistencia_personas!sinot_tardanzas_persona_fk(nombre_mostrar,cargo,area,aplica_reglamento)',
+        )
+        .eq('empresa_id', sesion.empresa_id)
+        .eq('fecha', fecha)
+        .order('fecha'),
+      sb
+        .from('asistencia_novedades')
+        .select(
+          '*, persona:asistencia_personas!asistencia_novedades_persona_id_fkey(nombre_mostrar), registrador:perfiles!asistencia_novedades_registrado_por_fkey(nombre_completo)',
+        )
+        .eq('empresa_id', sesion.empresa_id)
+        .lte('desde', fecha)
+        .gte('hasta', fecha),
+      sb
+        .from('asistencia_personas_contacto')
+        .select('persona_id, telefono_whatsapp')
+        .eq('empresa_id', sesion.empresa_id),
+    ]);
   if (tardanzasResultado.error) throw new Error(tardanzasResultado.error.message);
   if (novedadesResultado.error) throw new Error(novedadesResultado.error.message);
   if (contactosResultado.error) throw new Error(contactosResultado.error.message);
@@ -853,67 +1099,6 @@ export async function obtenerBandejaDia(fecha: string): Promise<BandejaDiaRespue
       ],
     ),
   );
-
-  const configuracionDb = configuracionResultado.data;
-  if (!configuracionDb) throw new Error('La empresa no tiene configuracion SINOT.');
-  const asistenciaDb = asistenciaResultado.data;
-  if (!asistenciaDb) throw new Error('La empresa no tiene configuracion de asistencia.');
-
-  const tolerancia = asistenciaDb.tolerancia_minutos;
-  const leveHasta = asistenciaDb.leve_hasta;
-  const graveHasta = asistenciaDb.grave_hasta;
-  const muyGraveHasta = asistenciaDb.muy_grave_hasta;
-
-  const configuracion: SinotConfiguracion = {
-    id: configuracionDb.id,
-    empresa_id: configuracionDb.empresa_id,
-    periodo_conteo: configuracionDb.periodo_conteo,
-    hora_envio: configuracionDb.hora_envio,
-    modo_envio: configuracionDb.modo_envio,
-    proveedor_whatsapp: configuracionDb.proveedor_whatsapp,
-    formato_numeracion: configuracionDb.formato_numeracion,
-    hora_ingreso_estandar: asistenciaDb.hora_entrada,
-    hora_corte_ingreso: asistenciaDb.ingreso_hasta,
-    tramos: [
-      {
-        tramo: 'a_tiempo',
-        etiqueta: 'A tiempo',
-        min_desde: 0,
-        min_hasta: tolerancia,
-        descripcion: `Hasta ${tolerancia} minutos de tolerancia.`,
-      },
-      {
-        tramo: 'leve',
-        etiqueta: 'Leve',
-        min_desde: tolerancia + 1,
-        min_hasta: leveHasta,
-        descripcion: `De ${tolerancia + 1} a ${leveHasta} minutos.`,
-      },
-      {
-        tramo: 'grave',
-        etiqueta: 'Grave',
-        min_desde: leveHasta + 1,
-        min_hasta: graveHasta,
-        descripcion: `De ${leveHasta + 1} a ${graveHasta} minutos.`,
-      },
-      {
-        tramo: 'muy_grave',
-        etiqueta: 'Muy grave',
-        min_desde: graveHasta + 1,
-        min_hasta: muyGraveHasta,
-        descripcion: `De ${graveHasta + 1} a ${muyGraveHasta} minutos.`,
-      },
-      {
-        tramo: 'fuera_de_hora',
-        etiqueta: 'Fuera de hora',
-        min_desde: muyGraveHasta + 1,
-        min_hasta: null,
-        descripcion: `Más de ${muyGraveHasta} minutos.`,
-      },
-    ],
-    creado_en: configuracionDb.creado_en,
-    actualizado_en: configuracionDb.actualizado_en,
-  };
 
   const novedades = (novedadesResultado.data ?? []).map((fila: Record<string, unknown>) => {
     const persona = fila.persona as { nombre_mostrar: string } | undefined;
@@ -1115,67 +1300,10 @@ export async function listarMemorandums(
 ): Promise<SinotMemorandum[]> {
   if (usarMocks()) {
     exigirRol(['superadmin', 'gerente', 'coordinador'], 'ver memorándums');
-    const lista = [...estadoMock.memorandums];
-    switch (filtro) {
-      case 'por_validar':
-        return lista.filter((m) => m.estado === 'por_validar');
-      case 'por_imprimir':
-        return lista.filter((m) => m.estado === 'por_imprimir');
-      case 'impresos':
-        return lista.filter((m) => m.estado === 'impreso');
-      case 'por_entregar':
-        return lista.filter((m) => m.estado === 'impreso' && !m.entregado_en);
-      case 'plazo_vencido':
-        return lista.filter((m) => m.estado === 'entregado' && m.plazo_explicacion_vencido);
-      case 'entregados':
-        return lista.filter((m) => m.estado === 'entregado');
-      case 'firme':
-        return lista.filter((m) => m.estado === 'firme');
-      case 'sin_efecto':
-        return lista.filter((m) => m.estado === 'sin_efecto');
-      case 'anulado':
-        return lista.filter((m) => m.estado === 'anulado');
-      default:
-        return lista;
-    }
+    return filtrarMemorandums(estadoMock.memorandums, filtro);
   }
-  const sb = obtenerSupabase();
-  let query = sb.from('sinot_memorandums').select('*');
-  switch (filtro) {
-    case 'por_validar':
-      query = query.eq('estado', 'por_validar');
-      break;
-    case 'por_imprimir':
-      query = query.eq('estado', 'por_imprimir');
-      break;
-    case 'impresos':
-      query = query.eq('estado', 'impreso');
-      break;
-    case 'por_entregar':
-      // TODO(backend): confirmar que entregado_en sea el criterio canónico persistido.
-      query = query.eq('estado', 'impreso').is('entregado_en', null);
-      break;
-    case 'plazo_vencido':
-      query = query.eq('estado', 'entregado').eq('plazo_explicacion_vencido', true);
-      break;
-    case 'entregados':
-      query = query.eq('estado', 'entregado');
-      break;
-    case 'firme':
-      query = query.eq('estado', 'firme');
-      break;
-    case 'sin_efecto':
-      query = query.eq('estado', 'sin_efecto');
-      break;
-    case 'anulado':
-      query = query.eq('estado', 'anulado');
-      break;
-    case 'todos':
-      break;
-  }
-  const { data, error } = await query.order('creado_en', { ascending: false });
-  if (error) throw new Error(error.message);
-  return (data ?? []) as SinotMemorandum[];
+  const sesion = await obtenerSesionActual();
+  return filtrarMemorandums(await cargarMemorandums(sesion.empresa_id), filtro);
 }
 
 export async function obtenerMemorandumDetalle(id: string): Promise<SinotMemorandumDetalle> {
@@ -1203,8 +1331,103 @@ export async function obtenerMemorandumDetalle(id: string): Promise<SinotMemoran
       explicacion_foto_url_firmada: firmarSimulado(memorandum.explicacion_foto_ruta),
     };
   }
-  // TODO(backend): consultar sinot_memorandums, sinot_memorandum_detalle, sinot_eventos y crear URLs firmadas con createSignedUrl en bucket sinot-documentos.
-  throw new Error('TODO(backend): implementar detalle de memorándum y URLs firmadas.');
+  const sb = obtenerSupabase();
+  const sesion = await obtenerSesionActual();
+  const memorandum = await cargarMemorandumPorId(id, sesion.empresa_id);
+  const [detalleResultado, novedadesResultado, contactoResultado, eventosResultado] =
+    await Promise.all([
+      sb
+        .from('sinot_memorandum_detalle')
+        .select('tardanza_id')
+        .eq('empresa_id', sesion.empresa_id)
+        .eq('memorandum_id', id),
+      sb
+        .from('asistencia_novedades')
+        .select(
+          '*, persona:asistencia_personas!asistencia_novedades_persona_id_fkey(nombre_mostrar), registrador:perfiles!asistencia_novedades_registrado_por_fkey(nombre_completo)',
+        )
+        .eq('empresa_id', sesion.empresa_id)
+        .eq('persona_id', memorandum.persona_id)
+        .order('desde', { ascending: false }),
+      sb
+        .from('asistencia_personas_contacto')
+        .select('telefono_whatsapp')
+        .eq('empresa_id', sesion.empresa_id)
+        .eq('persona_id', memorandum.persona_id)
+        .maybeSingle(),
+      sb
+        .from('sinot_eventos')
+        .select('id, empresa_id, tabla, registro_id, accion, antes, despues, usuario_id, creado_en')
+        .eq('empresa_id', sesion.empresa_id)
+        .eq('registro_id', id)
+        .order('creado_en', { ascending: false }),
+    ]);
+  if (detalleResultado.error) throw new Error(detalleResultado.error.message);
+  if (novedadesResultado.error) throw new Error(novedadesResultado.error.message);
+  if (contactoResultado.error) throw new Error(contactoResultado.error.message);
+  if (eventosResultado.error) throw new Error(eventosResultado.error.message);
+
+  const novedades: AsistenciaNovedad[] = (novedadesResultado.data ?? []).map(
+    (fila: FilaDb) => {
+      const persona = fila.persona as { nombre_mostrar: string } | undefined;
+      const registrador = fila.registrador as { nombre_completo: string } | undefined;
+      return {
+        id: fila.id as string,
+        empresa_id: fila.empresa_id as string,
+        persona_id: (fila.persona_id as string | null) ?? null,
+        persona_nombre: persona?.nombre_mostrar ?? memorandum.persona_nombre,
+        tipo: fila.tipo as TipoNovedad,
+        fecha: fila.desde as string,
+        hora_llegada: (fila.hora_llegada as string | null) ?? null,
+        hora_limite: (fila.hora_limite as string | null) ?? null,
+        motivo: (fila.detalle as string | null) ?? '',
+        creado_por: registrador?.nombre_completo ?? 'Usuario sin nombre',
+        creado_en: fila.creado_en as string,
+      };
+    },
+  );
+  const telefonosPorPersona = new Map<string, string>(
+    typeof contactoResultado.data?.telefono_whatsapp === 'string'
+      ? [[memorandum.persona_id, contactoResultado.data.telefono_whatsapp]]
+      : [],
+  );
+
+  const idsTardanzas = (detalleResultado.data ?? [])
+    .map((fila: FilaDb) => fila.tardanza_id as string | null)
+    .filter((valor): valor is string => Boolean(valor));
+  let tardanzas: SinotTardanza[] = [];
+  if (idsTardanzas.length > 0) {
+    const { data, error } = await sb
+      .from('sinot_tardanzas')
+      .select(
+        '*, persona:asistencia_personas!sinot_tardanzas_persona_fk(nombre_mostrar,cargo,area,aplica_reglamento)',
+      )
+      .eq('empresa_id', sesion.empresa_id)
+      .in('id', idsTardanzas)
+      .order('fecha', { ascending: false });
+    if (error) throw new Error(error.message);
+    tardanzas = (data ?? []).map((fila: FilaDb) =>
+      mapearTardanzaDb(fila, novedades, telefonosPorPersona),
+    );
+  }
+
+  const firmar = async (ruta: string | null): Promise<string | null> => {
+    if (!ruta) return null;
+    if (ruta.startsWith('blob:') || ruta.startsWith('data:')) return ruta;
+    const { data, error } = await sb.storage.from(BUCKET_DOCUMENTOS).createSignedUrl(ruta, 600);
+    if (error) throw new Error(error.message);
+    return data.signedUrl;
+  };
+
+  return {
+    memorandum,
+    tardanzas,
+    novedades,
+    eventos: (eventosResultado.data ?? []).map((fila: FilaDb) => mapearEventoDb(fila)),
+    pdf_url_firmada: await firmar(memorandum.pdf_ruta),
+    foto_cargo_url_firmada: await firmar(memorandum.foto_cargo_ruta),
+    explicacion_foto_url_firmada: await firmar(memorandum.explicacion_foto_ruta),
+  };
 }
 
 export async function validarMemorandum(id: string): Promise<SinotMemorandum> {
@@ -1227,8 +1450,11 @@ export async function validarMemorandum(id: string): Promise<SinotMemorandum> {
     });
     return { ...mem };
   }
-  // TODO(backend): RPC de validación que cambia a por_imprimir y genera el PDF en bucket sinot-documentos.
-  throw new Error('TODO(backend): RPC validar memorándum.');
+  const sesion = await obtenerSesionActual();
+  // La Edge Function genera el PDF en sinot-documentos y llama a
+  // sinot_memorandum_por_imprimir con la sesión del Gerente Técnico.
+  await invocarFuncionConSesion('sinot-memorandum-pdf', { memorandum_id: id });
+  return cargarMemorandumPorId(id, sesion.empresa_id);
 }
 
 export async function anularMemorandum(id: string, motivo: string): Promise<SinotMemorandum> {
@@ -1261,8 +1487,20 @@ export async function anularMemorandum(id: string, motivo: string): Promise<Sino
     for (const fecha of fechasARecalcular) await recalcularDia(fecha);
     return { ...mem };
   }
-  // TODO(backend): RPC anular memorándum antes de imprimir + recalcular conteo.
-  throw new Error('TODO(backend): RPC anular memorándum.');
+  const sb = obtenerSupabase();
+  const sesion = await obtenerSesionActual();
+  const motivoLimpio = motivo.trim();
+  if (!motivoLimpio) throw new Error('Indica el motivo de la anulación.');
+  const { data, error } = await sb.rpc('sinot_memorandum_anular', {
+    p_memorandum_id: id,
+    p_motivo: motivoLimpio,
+  });
+  if (error) throw new Error(error.message);
+  if (!(data as Record<string, unknown> | null)?.ok) {
+    throw new Error('No se pudo anular el memorándum.');
+  }
+  // La RPC anula la tardanza origen y recalcula el conteo del art. 28.
+  return cargarMemorandumPorId(id, sesion.empresa_id);
 }
 
 export async function marcarImpresoMemorandum(
@@ -1286,22 +1524,43 @@ export async function marcarImpresoMemorandum(
     });
     return { ...mem };
   }
-  // TODO(backend): actualizar sinot_memorandums a estado impreso con impreso_en.
-  throw new Error('TODO(backend): marcar impreso.');
-}
-
-async function subirArchivoSimulado(archivo: File, prefijo: string): Promise<string> {
-  const error = validarArchivoDocumento(archivo);
-  if (error) throw new Error(error);
-  if (usarMocks()) {
-    return `${BUCKET_DOCUMENTOS}/demo/${prefijo}-${Date.now()}-${archivo.name}`;
-  }
-  // TODO(backend): subir al bucket privado sinot-documentos sin hacerlo público y devolver ruta.
   const sb = obtenerSupabase();
-  const ruta = `${prefijo}/${Date.now()}-${archivo.name}`;
-  const { error: uploadErr } = await sb.storage.from(BUCKET_DOCUMENTOS).upload(ruta, archivo);
-  if (uploadErr) throw new Error(uploadErr.message);
-  return ruta;
+  const sesion = await obtenerSesionActual();
+  // La vía canónica es el agente de recepción con `sinot-impresion`
+  // (sinot_impresion_confirmar es service_role). Sin clave de agente en el
+  // cliente, solo Gerencia puede registrarlo manualmente por RLS.
+  if (!['superadmin', 'gerente'].includes(sesion.rol)) {
+    throw new Error(
+      'La confirmación de impresión la registra el agente de recepción. Solo Gerencia puede registrarla manualmente.',
+    );
+  }
+  const impresoEn = fechaHora || ahoraLimaISO();
+  const { data, error } = await sb
+    .from('sinot_memorandums')
+    .update({
+      estado: 'impreso',
+      impreso_en: impresoEn,
+      actualizado_en: ahoraLimaISO(),
+    })
+    .eq('empresa_id', sesion.empresa_id)
+    .eq('id', id)
+    .eq('estado', 'por_imprimir')
+    .select(SELECT_MEMORANDUM)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('No se pudo registrar la impresión. Revisa el estado del memorándum.');
+  const { error: errorEvento } = await sb.from('sinot_eventos').insert({
+    empresa_id: sesion.empresa_id,
+    tabla: 'sinot_memorandums',
+    registro_id: id,
+    accion: 'memorandum_impreso_manual',
+    antes: { estado: 'por_imprimir' },
+    despues: { estado: 'impreso', impreso_en: impresoEn, actor_nombre: sesion.nombre_completo },
+    usuario_id: sesion.id,
+    creado_en: ahoraLimaISO(),
+  });
+  if (errorEvento) throw new Error(errorEvento.message);
+  return mapearMemorandumDb(data as FilaDb);
 }
 
 export async function registrarEntregaMemorandum(input: {
@@ -1327,10 +1586,14 @@ export async function registrarEntregaMemorandum(input: {
       throw new Error('Adjunta la foto del cargo firmado o marca "Se negó a firmar".');
     }
     const fotoCargoRuta = input.foto_cargo
-      ? await subirArchivoSimulado(input.foto_cargo, `cargo-${mem.numero}`)
+      ? await subirArchivoDocumento(input.foto_cargo, `cargo-${mem.numero}`, sesionActualMock.empresa_id)
       : null;
     const explicacionFotoRuta = input.explicacion_foto
-      ? await subirArchivoSimulado(input.explicacion_foto, `explicacion-${mem.numero}`)
+      ? await subirArchivoDocumento(
+          input.explicacion_foto,
+          `explicacion-${mem.numero}`,
+          sesionActualMock.empresa_id,
+        )
       : null;
 
     const antes = { estado: mem.estado };
@@ -1352,8 +1615,55 @@ export async function registrarEntregaMemorandum(input: {
     });
     return { ...mem };
   }
-  // TODO(backend): subir archivo(s) a sinot-documentos y actualizar sinot_memorandums a entregado.
-  throw new Error('TODO(backend): registrar entrega en Supabase.');
+  const sb = obtenerSupabase();
+  const sesion = await obtenerSesionActual();
+  const mem = await cargarMemorandumPorId(input.id, sesion.empresa_id);
+  if (mem.estado !== 'impreso') {
+    throw new Error('Solo se puede entregar un memorándum que ya fue impreso.');
+  }
+  if (input.se_nego_a_firmar && !input.testigo?.trim()) {
+    throw new Error('Si el trabajador se negó a firmar, debes indicar un testigo.');
+  }
+  if (!input.se_nego_a_firmar && !input.foto_cargo) {
+    throw new Error('Adjunta la foto del cargo firmado o marca "Se negó a firmar".');
+  }
+  const fotoCargoRuta =
+    !input.se_nego_a_firmar && input.foto_cargo
+      ? await subirArchivoDocumento(input.foto_cargo, `cargo-${mem.numero}`, sesion.empresa_id)
+      : null;
+  const testigo = input.se_nego_a_firmar ? input.testigo!.trim() : null;
+  const { data, error } = await sb.rpc('sinot_memorandum_entregar', {
+    p_memorandum_id: input.id,
+    p_foto_cargo_ruta: fotoCargoRuta,
+    p_testigo: testigo,
+  });
+  if (error) throw new Error(error.message);
+  if (!(data as Record<string, unknown> | null)?.ok) {
+    throw new Error('No se pudo registrar la entrega.');
+  }
+
+  if (input.explicacion?.trim() || input.explicacion_foto) {
+    const explicacionRuta = input.explicacion_foto
+      ? await subirArchivoDocumento(
+          input.explicacion_foto,
+          `explicacion-${mem.numero}`,
+          sesion.empresa_id,
+        )
+      : null;
+    const { data: explicacion, error: errorExplicacion } = await sb.rpc(
+      'sinot_memorandum_explicacion',
+      {
+        p_memorandum_id: input.id,
+        p_explicacion: input.explicacion?.trim() || null,
+        p_explicacion_ruta: explicacionRuta,
+      },
+    );
+    if (errorExplicacion) throw new Error(errorExplicacion.message);
+    if (!(explicacion as Record<string, unknown> | null)?.ok) {
+      throw new Error('La entrega se registró, pero no se pudo guardar la explicación.');
+    }
+  }
+  return cargarMemorandumPorId(input.id, sesion.empresa_id);
 }
 
 export async function registrarExplicacionMemorandum(input: {
@@ -1372,7 +1682,11 @@ export async function registrarExplicacionMemorandum(input: {
       throw new Error('Ingresa la explicación en texto o adjunta una foto.');
     }
     const ruta = input.explicacion_foto
-      ? await subirArchivoSimulado(input.explicacion_foto, `explicacion-${mem.numero}`)
+      ? await subirArchivoDocumento(
+          input.explicacion_foto,
+          `explicacion-${mem.numero}`,
+          sesionActualMock.empresa_id,
+        )
       : mem.explicacion_foto_ruta;
     mem.explicacion = input.explicacion?.trim() || mem.explicacion;
     mem.explicacion_foto_ruta = ruta;
@@ -1382,8 +1696,32 @@ export async function registrarExplicacionMemorandum(input: {
     });
     return { ...mem };
   }
-  // TODO(backend): guardar explicación de descargo en sinot_memorandums.
-  throw new Error('TODO(backend): registrar explicación.');
+  const sb = obtenerSupabase();
+  const sesion = await obtenerSesionActual();
+  const mem = await cargarMemorandumPorId(input.id, sesion.empresa_id);
+  if (mem.estado !== 'entregado') {
+    throw new Error('La explicación solo se registra cuando el memorándum fue entregado.');
+  }
+  if (!input.explicacion?.trim() && !input.explicacion_foto) {
+    throw new Error('Ingresa la explicación en texto o adjunta una foto.');
+  }
+  const explicacionRuta = input.explicacion_foto
+    ? await subirArchivoDocumento(
+        input.explicacion_foto,
+        `explicacion-${mem.numero}`,
+        sesion.empresa_id,
+      )
+    : null;
+  const { data, error } = await sb.rpc('sinot_memorandum_explicacion', {
+    p_memorandum_id: input.id,
+    p_explicacion: input.explicacion?.trim() || null,
+    p_explicacion_ruta: explicacionRuta,
+  });
+  if (error) throw new Error(error.message);
+  if (!(data as Record<string, unknown> | null)?.ok) {
+    throw new Error('No se pudo registrar la explicación.');
+  }
+  return cargarMemorandumPorId(input.id, sesion.empresa_id);
 }
 
 export async function cerrarMemorandum(
@@ -1414,8 +1752,28 @@ export async function cerrarMemorandum(
     });
     return { ...mem };
   }
-  // TODO(backend): RPC cierre de memorándum (Firme / Sin efecto, recalculando art. 28 si es Sin efecto).
-  throw new Error('TODO(backend): cerrar memorándum.');
+  const sb = obtenerSupabase();
+  const sesion = await obtenerSesionActual();
+  const mem = await cargarMemorandumPorId(id, sesion.empresa_id);
+  if (mem.estado !== 'entregado') {
+    throw new Error('Solo se puede cerrar un memorándum que ya fue entregado.');
+  }
+  if (!mem.explicacion?.trim() && !mem.explicacion_foto_ruta && !mem.plazo_explicacion_vencido) {
+    throw new Error('Registra la explicación o espera a que venza el plazo antes de cerrar.');
+  }
+  // sinot_memorandum_resultado persiste Firme / Sin efecto y deja de contar
+  // el memorándum "sin efecto" en el art. 28 (lo excluyen las RPC que calculan).
+  const { data, error } = await sb.rpc('sinot_memorandum_resultado', {
+    p_memorandum_id: id,
+    p_resultado: resultado,
+    p_explicacion: null,
+    p_explicacion_ruta: null,
+  });
+  if (error) throw new Error(error.message);
+  if (!(data as Record<string, unknown> | null)?.ok) {
+    throw new Error('No se pudo cerrar el memorándum.');
+  }
+  return cargarMemorandumPorId(id, sesion.empresa_id);
 }
 
 export async function obtenerHistorialPersona(
@@ -1535,18 +1893,19 @@ export async function obtenerHistorialPersona(
 
   const { data: memorandumsData, error: memorandumsError } = await sb
     .from('sinot_memorandums')
-    .select('*')
+    .select(SELECT_MEMORANDUM)
     .eq('empresa_id', sesion.empresa_id)
     .eq('persona_id', personaId)
     .order('creado_en', { ascending: false });
   if (memorandumsError) throw new Error(memorandumsError.message);
-  const memorandums = (memorandumsData ?? []) as SinotMemorandum[];
+  const filasMemorandum = (memorandumsData ?? []) as FilaDb[];
 
   const idsRelacionados = [
     ...tardanzas.map((tardanza) => tardanza.id),
-    ...memorandums.map((memorandum) => memorandum.id),
+    ...filasMemorandum.map((fila) => fila.id as string),
   ];
   let eventos: SinotEvento[] = [];
+  const motivosAnulacion = new Map<string, string>();
   if (idsRelacionados.length > 0) {
     const { data: eventosData, error: eventosError } = await sb
       .from('sinot_eventos')
@@ -1555,29 +1914,17 @@ export async function obtenerHistorialPersona(
       .in('registro_id', idsRelacionados)
       .order('creado_en', { ascending: false });
     if (eventosError) throw new Error(eventosError.message);
-    eventos = (eventosData ?? []).map((fila: Record<string, unknown>) => {
-      const despues =
-        fila.despues && typeof fila.despues === 'object'
-          ? (fila.despues as Record<string, unknown>)
-          : null;
-      return {
-        id: fila.id as string,
-        empresa_id: fila.empresa_id as string,
-        tabla: fila.tabla as string,
-        registro_id: fila.registro_id as string,
-        accion: fila.accion as string,
-        antes:
-          fila.antes && typeof fila.antes === 'object'
-            ? (fila.antes as Record<string, unknown>)
-            : null,
-        despues,
-        usuario_id: (fila.usuario_id as string | null) ?? null,
-        usuario_nombre:
-          typeof despues?.actor_nombre === 'string' ? despues.actor_nombre : 'Sistema',
-        creado_en: fila.creado_en as string,
-      } satisfies SinotEvento;
-    });
+    eventos = (eventosData ?? []).map((fila: FilaDb) => mapearEventoDb(fila));
+    for (const evento of eventos) {
+      const motivo = evento.despues?.motivo;
+      if (evento.accion === 'memorandum_anulado' && typeof motivo === 'string') {
+        motivosAnulacion.set(evento.registro_id, motivo);
+      }
+    }
   }
+  const memorandums = filasMemorandum.map((fila) =>
+    mapearMemorandumDb(fila, motivosAnulacion.get(fila.id as string) ?? null),
+  );
 
   const hoy = hoyLimaISO();
   const periodoConfigurado = (configuracionResultado.data?.periodo_conteo ?? 'mes') as PeriodoConteo;
@@ -1615,8 +1962,21 @@ export async function obtenerConfiguracionSinot(): Promise<{
       reglas: estadoMock.reglas.map((r) => ({ ...r })),
     };
   }
-  // TODO(backend): consultar sinot_configuracion y sinot_reglas (+ límites de tramos del núcleo).
-  throw new Error('TODO(backend): consultar configuración SINOT.');
+  const sb = obtenerSupabase();
+  const sesion = await obtenerSesionActual();
+  const [configuracion, reglasResultado] = await Promise.all([
+    cargarConfiguracionSinot(sb, sesion.empresa_id),
+    sb
+      .from('sinot_reglas')
+      .select('id, empresa_id, conducta, vez, accion, dias_descuento, creado_en, actualizado_en')
+      .eq('empresa_id', sesion.empresa_id)
+      .order('vez'),
+  ]);
+  if (reglasResultado.error) throw new Error(reglasResultado.error.message);
+  return {
+    configuracion,
+    reglas: (reglasResultado.data ?? []) as SinotRegla[],
+  };
 }
 
 export async function guardarConfiguracionSinot(input: {
@@ -1647,6 +2007,42 @@ export async function guardarConfiguracionSinot(input: {
     });
     return;
   }
-  // TODO(backend): actualizar sinot_configuracion y sinot_reglas en Supabase.
-  throw new Error('TODO(backend): guardar configuración SINOT.');
+  const sb = obtenerSupabase();
+  const sesion = await obtenerSesionActual();
+  if (!['superadmin', 'gerente'].includes(sesion.rol)) {
+    throw new Error('Solo Gerencia puede guardar la configuración SINOT.');
+  }
+  const formato = input.formato_numeracion.trim();
+  if (!formato) throw new Error('El formato de numeración es obligatorio.');
+  const ahora = ahoraLimaISO();
+  const { error: errorConfiguracion } = await sb
+    .from('sinot_configuracion')
+    .update({ periodo_conteo: input.periodo_conteo, formato_numeracion: formato, actualizado_en: ahora })
+    .eq('empresa_id', sesion.empresa_id);
+  if (errorConfiguracion) throw new Error(errorConfiguracion.message);
+
+  for (const regla of input.reglas) {
+    const { error: errorRegla } = await sb
+      .from('sinot_reglas')
+      .update({ accion: regla.accion, dias_descuento: 0, actualizado_en: ahora })
+      .eq('empresa_id', sesion.empresa_id)
+      .eq('id', regla.id);
+    if (errorRegla) throw new Error(errorRegla.message);
+  }
+
+  const { error: errorEvento } = await sb.from('sinot_eventos').insert({
+    empresa_id: sesion.empresa_id,
+    tabla: 'sinot_configuracion',
+    registro_id: (await cargarConfiguracionSinot(sb, sesion.empresa_id)).id,
+    accion: 'actualizada',
+    antes: null,
+    despues: {
+      periodo_conteo: input.periodo_conteo,
+      formato_numeracion: formato,
+      actor_nombre: sesion.nombre_completo,
+    },
+    usuario_id: sesion.id,
+    creado_en: ahora,
+  });
+  if (errorEvento) throw new Error(errorEvento.message);
 }
