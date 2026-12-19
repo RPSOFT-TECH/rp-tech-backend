@@ -223,6 +223,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ ok: false, error: "requiere_aprobacion", detalle: "El mensaje debe aprobarse antes de enviarse" }, 409);
   }
 
+  // El modo simulado solo lo activa el servidor (secreto SINOT_WHATSAPP_MOCK).
+  // Un `mock: true` en el body se ignora: si no, cualquier usuario SINOT
+  // podría marcar un mensaje como enviado sin que salga a Meta.
+  const usarMock = Deno.env.get("SINOT_WHATSAPP_MOCK") === "true";
+
+  // Sin secretos de Meta no se reclama el envío: el mensaje queda como
+  // estaba, sin gastar un intento ni pasar a fallido.
+  if (!usarMock && (!WA_TOKEN || !WA_PHONE_ID)) {
+    return json({ ok: false, error: "whatsapp_no_configurado", detalle: "Faltan los secretos de WhatsApp en el servidor" }, 503);
+  }
+
   const clave = `wa:${mensajeId}:${Date.now()}`;
   const { data: reclamo, error: errReclamo } = await admin.rpc("sinot_mensaje_reclamar_envio", {
     p_empresa_id: empresaId,
@@ -242,7 +253,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const idioma = String(rec.plantilla_meta_idioma ?? "es_PE");
   const parametros = Array.isArray(rec.parametros_ordenados) ? rec.parametros_ordenados.map((v) => String(v ?? "")) : [];
   const claveReal = String(rec.clave_idempotencia ?? clave);
-  const usarMock = body.mock === true || Deno.env.get("SINOT_WHATSAPP_MOCK") === "true";
 
   const envio = await enviarMetaPlantilla({ telefono, plantilla, idioma, parametros, mock: usarMock });
 
@@ -257,6 +267,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
     });
     if (errFin) {
       // Meta acepto pero no pudimos confirmar en BD: marcar incierto
+      // El builder de supabase-js no tiene .catch(); el error viene en la
+      // respuesta. Si también falla, el mensaje queda "enviando" y el
+      // siguiente reclamo lo pasa a incierto.
       await admin.rpc("sinot_mensaje_finalizar_envio", {
         p_empresa_id: empresaId,
         p_mensaje_id: mensajeId,
@@ -264,7 +277,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         p_resultado: "incierto",
         p_id_externo: envio.id_externo,
         p_error: "meta_aceptado_pero_fallo_confirmacion_bd",
-      }).catch(() => null);
+      });
       return json({ ok: false, error: "confirmacion_bd_fallida", requiere_verificacion: true, id_externo: envio.id_externo }, 500);
     }
     const f = fin as Record<string, unknown>;
