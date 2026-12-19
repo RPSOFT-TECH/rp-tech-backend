@@ -301,4 +301,5 @@ Sale de la revisión del código de `sirep-back` del 16/11.
 
 - El Gerente, el Coordinador y el superadmin pueden corregir en RP-TECH los datos leídos del papel con `public.editar_historico(reporte, cambios)`: dirección, teléfono, motivo, revisión inicial, labor, etc. Los vínculos, el escaneo y lo que envió SIREP no se tocan por esa vía.
 - Cada cambio queda en `ediciones` (`campo`, `antes`, `despues`, `por`, `en`), y además se guardan `editado_por` y `editado_en`. Lo que envió SIREP sigue en `datos_originales`.
+- Los repuestos también se corrigen, con `public.editar_historico_repuestos(reporte, repuestos)`, que reemplaza la lista completa. En RP-TECH el tipo puede quedar sin marcar (`null`) cuando el papel no marca Venta, Descarte ni Garantía. El cambio queda en `ediciones` con el campo `repuestos`.
 - **Para SIREP no cambia nada:** si reenvía un reporte que ya existe, RP-TECH responde `ya_existia` y no pisa las correcciones.
