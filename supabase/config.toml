@@ -479,6 +479,19 @@ verify_jwt = true
 enabled = true
 verify_jwt = false
 
+
+# Envio WhatsApp SINOT (SINOT-WA-T03). verify_jwt=true: usuario autenticado.
+# Usa service_role para reclamar/finalizar envios api_meta.
+[functions.sinot-whatsapp]
+enabled = true
+verify_jwt = true
+
+# Webhook de Meta Cloud API (SINOT-WA-T04). verify_jwt = false: Meta no tiene
+# sesión de RP-TECH; autentica con la firma X-Hub-Signature-256 calculada
+# sobre el body crudo con SINOT_META_APP_SECRET.
+[functions.sinot-whatsapp-webhook]
+enabled = true
+verify_jwt = false
 # ---------------------------------------------------------------------------
 # Ajustes por proyecto en la nube. "npx supabase config push --remote=<ref>"
 # toma lo de arriba y, encima, lo del bloque cuyo project_id coincide.
