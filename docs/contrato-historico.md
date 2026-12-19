@@ -296,3 +296,9 @@ Sale de la revisión del código de `sirep-back` del 16/11.
    - Decide el coordinador.
 2. **Tamaño.** El PDF tiene como máximo 4 páginas (`MAX_PAGINAS_REPORTE`). Miguel debe confirmar que un escaneo típico pesa menos de 7 MB, porque en base64 crece un 33 % y el límite es de 10 MB. Si pesa más, se cambia a dos pasos: primero subir el archivo y luego enviar los datos.
 3. **Equipo.** En el formulario físico, «equipo» es el modelo y la marca, no la serie: `serie_equipo` guarda ese texto. La búsqueda de T05 debe buscar por modelo y marca además de por serie.
+
+## Correcciones en RP-TECH (desde el 19/12/2026)
+
+- El Gerente, el Coordinador y el superadmin pueden corregir en RP-TECH los datos leídos del papel con `public.editar_historico(reporte, cambios)`: dirección, teléfono, motivo, revisión inicial, labor, etc. Los vínculos, el escaneo y lo que envió SIREP no se tocan por esa vía.
+- Cada cambio queda en `ediciones` (`campo`, `antes`, `despues`, `por`, `en`), y además se guardan `editado_por` y `editado_en`. Lo que envió SIREP sigue en `datos_originales`.
+- **Para SIREP no cambia nada:** si reenvía un reporte que ya existe, RP-TECH responde `ya_existia` y no pisa las correcciones.
