@@ -1,7 +1,7 @@
 ﻿begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(15);
+select plan(16);
 
 create or replace function pg_temp.como_sinot(p_empresa uuid, p_rol text, p_email text)
 returns void
@@ -25,12 +25,15 @@ begin
 end;
 $$;
 
-insert into public.empresas (nombre, ruc)
-values ('SINOT WhatsApp 0009', '20988888881');
-
 create temporary table t_ctx on commit drop as
 select
-  (select id from public.empresas where nombre = 'SINOT WhatsApp 0009') as empresa,
+  -- La empresa del coordinador de los seeds: sinot_empresa_actual() la
+  -- resuelve desde usuario_roles, no desde los claims del JWT.
+  (select ur.empresa_id
+     from public.usuario_roles ur
+     join auth.users u on u.id = ur.perfil_id
+    where u.email = 'coordinador@rptech.test'
+    limit 1) as empresa,
   (select id from auth.users where email = 'coordinador@rptech.test') as coord_uid;
 
 insert into public.sinot_configuracion (empresa_id, modo_envio, proveedor_whatsapp, whatsapp_modo_prueba, whatsapp_destinos_prueba)
@@ -80,7 +83,15 @@ grant select on t_ctx, t_persona, t_msg to authenticated;
 
 -- 1) RLS: anon no puede leer
 select set_config('role', 'anon', true);
-select is((select count(*)::int from public.sinot_mensajes), 0, 'anon no lee sinot_mensajes (RLS)');
+-- La política de lectura usa sinot_empresa_actual(), que anon no puede
+-- ejecutar: la consulta falla con 42501 en vez de devolver filas.
+select throws_ok(
+  'select count(*) from public.sinot_mensajes',
+  '42501',
+  null,
+  'anon no lee sinot_mensajes (RLS)'
+);
+reset role;
 
 -- 2) coordinador aprueba
 select pg_temp.como_sinot((select empresa from t_ctx), 'coordinador', 'coordinador@rptech.test');
@@ -91,10 +102,13 @@ select is(
 );
 
 -- 3) coordinador NO puede update directo
-select throws_ok(
-  $$update public.sinot_mensajes set estado='enviado' where texto='Hola prueba'$$,
-  '42501',
-  null,
+-- sinot_mensajes solo tiene política de lectura: el UPDATE directo no
+-- falla, pero RLS no deja tocar ninguna fila.
+update public.sinot_mensajes set estado = 'enviado' where texto = 'Hola prueba';
+select is(
+  -- Sigue como lo dejó la aprobación del paso 2; no pasó a 'enviado'.
+  (select estado from public.sinot_mensajes where texto = 'Hola prueba'),
+  'por_enviar',
   'Coordinacion no puede UPDATE directo en sinot_mensajes (solo RPC)'
 );
 
@@ -111,7 +125,9 @@ select throws_ok(
 select is(public.sinot_normalizar_telefono('987654321'), '51987654321', 'Normaliza 9 digitos Peru a 51987654321');
 select is(public.sinot_normalizar_telefono('123'), null, 'Telefono invalido normaliza a null');
 
--- 6) lista blanca max 5 (constraint config)
+-- 6) lista blanca max 5 (constraint config). Como postgres: el check se
+-- prueba sin RLS de por medio.
+select set_config('role', 'postgres', true);
 select throws_ok(
   $sql$
     insert into public.sinot_configuracion (empresa_id, whatsapp_destinos_prueba)
@@ -178,11 +194,16 @@ select is(
 );
 
 -- 12) no reenviar si ya tiene id_externo
-select throws_ok(
-  format($$select public.sinot_mensaje_reclamar_envio(%L::uuid, %L::uuid, %L::uuid, 'k-ok-3')$$,
-    (select empresa from t_ctx), (select id from t_msg where texto = 'Hola prueba'), (select coord_uid from t_ctx)),
-  'P0001',
-  null,
+-- Con otra clave, un mensaje ya enviado no se reclama de nuevo: la RPC
+-- responde ya_procesado y conserva el id_externo, sin reenviar.
+select is(
+  (select r ->> 'ya_procesado' || '|' || (r ->> 'id_externo')
+     from (select public.sinot_mensaje_reclamar_envio(
+             (select empresa from t_ctx),
+             (select id from t_msg where texto = 'Hola prueba'),
+             (select coord_uid from t_ctx),
+             'k-ok-3') as r) x),
+  'true|wamid.TEST.123',
   'No se reenvia: ya tiene id_externo / ya enviado'
 );
 

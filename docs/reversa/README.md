@@ -113,3 +113,16 @@ Validado en una base de datos local temporal y aislada (`sinot_reversa_test`, el
   - `ff0a766:sinot_procesar.test.sql`: **18/18 PASS**
   - `0de9675:sinot_memorandum.test.sql` (test corregido): **29/29 PASS**
 - **Reaplicación (`05 → 06 → 07 → 08`) y nuevas pruebas pgTAP SINOT:** 4/4 migraciones reaplicadas sin errores y **112/112** aserciones SINOT aprobadas (`sinot_impresion` 22, `sinot_marcaciones` 20, `sinot_memorandum` 36, `sinot_procesar` 34) conservando los datos centinela.
+
+---
+
+## Reversión del webhook de WhatsApp (`20261217100010`)
+
+`06_revertir_20261217100010_sinot_whatsapp_webhook_eventos.sql` elimina el trigger `trg_sinot_mensajes_reconciliar_webhook`, las funciones `sinot_whatsapp_webhook_registrar`, `sinot_whatsapp_reconciliar_pendientes`, `sinot_whatsapp_puede_transicionar_estado_meta` y `sinot_mensajes_reconciliar_webhook_tg`, y la tabla `sinot_whatsapp_webhook_eventos`.
+
+Ejecútala **antes** que `05` (que revierte `20261217100009`), porque depende de `sinot_mensajes`. Antes, quita la función `sinot-whatsapp-webhook` o deja de enviarle eventos desde Meta.
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/reversa/06_revertir_20261217100010_sinot_whatsapp_webhook_eventos.sql
+npx supabase migration repair --status reverted 20261217100010
+```

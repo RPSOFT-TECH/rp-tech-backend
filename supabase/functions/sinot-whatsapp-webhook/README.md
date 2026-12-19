@@ -1,20 +1,37 @@
 # sinot-whatsapp-webhook
 
-Meta Cloud API webhook for SINOT (SINOT-WA-T04).
+Webhook de Meta Cloud API para SINOT (SINOT-WA-T04).
 
-Configure these function secrets in Supabase:
+## Qué hace
+
+- **GET:** verificación de la suscripción. Responde `hub.challenge` solo si `hub.verify_token` coincide con `SINOT_WHATSAPP_VERIFY_TOKEN`; si no, 403.
+- **POST:** valida la firma `X-Hub-Signature-256` (HMAC SHA-256 del body crudo con `SINOT_META_APP_SECRET`). Si falla, responde 403 y no guarda nada.
+- **Estados:** traduce los estados de Meta (`sent`, `delivered`, `read`, `failed`) a los de SINOT (`enviado`, `entregado`, `leido`, `fallido`).
+- **Guardado:** registra cada evento con la RPC `sinot_whatsapp_webhook_registrar` (migración `20261217100010`).
+  - Es idempotente: el mismo evento no se duplica.
+  - Un estado nunca retrocede (`leido` no vuelve a `entregado`).
+  - Los eventos que llegan antes de que `sinot_mensajes` tenga su `id_externo` quedan `pendiente` y se aplican solos cuando se guarda ese id (trigger de la migración).
+  - Cada cambio aplicado queda en `sinot_eventos`.
+- **Respuesta:** responde 200 solo después de guardar. Si falla, responde 500 con un error genérico para que Meta reintente.
+
+## Secrets de la función
 
 - `SINOT_META_APP_SECRET`
 - `SINOT_WHATSAPP_VERIFY_TOKEN`
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_SECRET_KEY`)
+- `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (los pone Supabase)
 
-`verify_jwt = false` in `supabase/config.toml`: Meta sends no RP-TECH session. Authentication is the HMAC SHA-256 signature in `X-Hub-Signature-256`, verified against the raw request body.
+`verify_jwt = false` en `supabase/config.toml`: Meta no tiene sesión de RP-TECH y se autentica con la firma.
 
-Point the Meta webhook at:
+URL a registrar en Meta:
 
 ```text
 https://<project-ref>.supabase.co/functions/v1/sinot-whatsapp-webhook
 ```
 
-No tokens, signatures, secrets, message bodies, or full phone numbers are logged.
+No se registran tokens, firmas, secretos, textos de mensajes ni teléfonos completos.
+
+## Pruebas
+
+```bash
+deno test -A supabase/functions/sinot-whatsapp-webhook/index.test.ts
+```

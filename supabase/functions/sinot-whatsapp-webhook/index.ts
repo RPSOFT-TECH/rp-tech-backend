@@ -1,42 +1,22 @@
-// =========================================================
+// ============================================================================
 // Edge Function "sinot-whatsapp-webhook" (SINOT-WA-T04)
 //
-// Webhook de Meta Cloud API para SINOT. verify_jwt = false:
-// Meta no tiene sesión de RP-TECH; la petición se autentica
-// con la firma HMAC SHA-256 de X-Hub-Signature-256 sobre el
-// body crudo, usando SINOT_META_APP_SECRET.
-//
-// GET  -> verificación de suscripción (hub.challenge).
-// POST -> actualiza el estado de sinot_mensajes por id_externo.
-//
-// Nunca se registran tokens, firmas, secretos ni teléfonos completos.
-// =========================================================
+// Recibe verificaciones y notificaciones de estado desde WhatsApp Cloud API:
+//   - GET: valida hub.mode=subscribe y SINOT_WHATSAPP_VERIFY_TOKEN -> 200 con
+//     hub.challenge (text/plain); si falla -> 403.
+//   - POST: lee raw body antes de parsear JSON, valida X-Hub-Signature-256 con
+//     HMAC SHA-256 usando SINOT_META_APP_SECRET -> 403 si falla (sin persistir).
+//   - Persiste cada evento (incluidos huérfanos que lleguen antes de id_externo)
+//     en sinot_whatsapp_webhook_eventos mediante sinot_whatsapp_webhook_registrar,
+//     garantizando idempotencia y no retroceso de estados (ej. leido -> entregado).
+//   - Responde HTTP 200 únicamente después de persistir correctamente.
+//   - Nunca expone secretos, firmas ni teléfonos completos en logs ni BD.
+// ============================================================================
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "x-hub-signature-256, content-type",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-};
+export type EstadoMeta = "aceptado" | "enviado" | "entregado" | "leido" | "fallido";
 
-const json = (cuerpo: unknown, status = 200) =>
-  new Response(JSON.stringify(cuerpo), {
-    status,
-    headers: {
-      ...CORS,
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-    },
-  });
-
-const URL_SB = Deno.env.get("SUPABASE_URL") ?? "";
-const SERVICIO =
-  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY") ?? "";
-const APP_SECRET = (Deno.env.get("SINOT_META_APP_SECRET") ?? "").trim();
-const VERIFY_TOKEN = (Deno.env.get("SINOT_WHATSAPP_VERIFY_TOKEN") ?? "").trim();
-
-/** Orden de avance permitido: un estado posterior nunca retrocede. */
-const RANGO_ESTADO_META: Record<string, number> = {
+export const PRIORIDAD_ESTADO: Record<EstadoMeta, number> = {
   aceptado: 1,
   enviado: 2,
   entregado: 3,
@@ -44,248 +24,292 @@ const RANGO_ESTADO_META: Record<string, number> = {
   fallido: 0,
 };
 
-/** Comparación en tiempo constante, como en sinot-impresion. */
-function mismaFirma(a: string, b: string): boolean {
-  const x = new TextEncoder().encode(a);
-  const y = new TextEncoder().encode(b);
-  let dif = x.length ^ y.length;
-  const max = Math.max(x.length, y.length);
-  for (let i = 0; i < max; i++) {
-    dif |= (x[i] ?? 0) ^ (y[i] ?? 0);
+export interface MetaStatusEvent {
+  id?: string;
+  status?: string;
+  timestamp?: string;
+  errors?: Array<{ code?: number; title?: string; message?: string; error_data?: { details?: string } }>;
+}
+
+export interface MetaWebhookPayload {
+  object?: string;
+  entry?: Array<{
+    id?: string;
+    changes?: Array<{
+      field?: string;
+      value?: {
+        statuses?: MetaStatusEvent[];
+      };
+    }>;
+  }>;
+}
+
+export interface EventoWebhookPersistir {
+  clave_evento: string;
+  id_externo: string;
+  estado_meta: EstadoMeta;
+  evento_en: string;
+  error_meta: string | null;
+}
+
+export interface ResultadoRegistroEvento {
+  ok: boolean;
+  duplicado?: boolean;
+  estado_proceso: "pendiente" | "aplicado" | "ignorado" | "duplicado";
+  estado_meta?: string | null;
+}
+
+export interface DependenciasWebhook {
+  getEnv: (name: string) => string | undefined;
+  registrarEvento: (ev: EventoWebhookPersistir) => Promise<{ data: ResultadoRegistroEvento | null; error: string | null }>;
+}
+
+const json = (cuerpo: unknown, status = 200) =>
+  new Response(JSON.stringify(cuerpo), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+
+export function timingSafeEqualStr(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ab.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.length; i++) {
+    diff |= ab[i] ^ bb[i];
   }
-  return dif === 0 && y.length > 0 && x.length > 0;
+  return diff === 0;
 }
 
-async function firmaValida(cuerpoCrudo: Uint8Array, cabecera: string): Promise<boolean> {
-  if (!APP_SECRET) return false;
-  const esperada = `sha256=${await hmacSha256Hex(APP_SECRET, cuerpoCrudo)}`;
-  // La cabecera puede traer varias firmas separadas por coma.
-  return cabecera
-    .split(",")
-    .map((parte) => parte.trim())
-    .filter(Boolean)
-    .some((parte) => mismaFirma(parte, esperada));
-}
-
-async function hmacSha256Hex(clave: string, datos: Uint8Array): Promise<string> {
+export async function calcularFirmaMeta(rawBody: ArrayBuffer, appSecret: string): Promise<string> {
+  const keyBytes = new TextEncoder().encode(appSecret);
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(clave),
+    keyBytes,
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
   );
-  const firma = await crypto.subtle.sign("HMAC", cryptoKey, datos);
-  return Array.from(new Uint8Array(firma))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
+  const sigBuf = await crypto.subtle.sign("HMAC", cryptoKey, rawBody);
+  const hex = Array.from(new Uint8Array(sigBuf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  return `sha256=${hex}`;
+}
+
+export async function verificarFirmaMeta(rawBody: ArrayBuffer, signatureHeader: string, appSecret: string): Promise<boolean> {
+  if (!appSecret || !signatureHeader) return false;
+  const match = /^sha256=([0-9a-f]{64})$/i.exec(signatureHeader.trim());
+  if (!match) return false;
+  const esperada = await calcularFirmaMeta(rawBody, appSecret);
+  return timingSafeEqualStr(`sha256=${match[1].toLowerCase()}`, esperada);
+}
+
+export function mapearEstadoMeta(rawStatus: string | undefined): EstadoMeta | null {
+  switch ((rawStatus ?? "").trim().toLowerCase()) {
+    case "sent":
+      return "enviado";
+    case "delivered":
+      return "entregado";
+    case "read":
+      return "leido";
+    case "failed":
+      return "fallido";
+    default:
+      return null;
+  }
+}
+
+export function puedeTransicionarEstadoMeta(actual: string | null, nuevo: EstadoMeta): boolean {
+  if (!actual) return true;
+  const estadoActual = actual as EstadoMeta;
+  if (!(estadoActual in PRIORIDAD_ESTADO)) return true;
+
+  if (nuevo === "fallido") {
+    return estadoActual !== "entregado" && estadoActual !== "leido" && estadoActual !== "fallido";
+  }
+  if (estadoActual === "fallido") {
+    return nuevo === "enviado" || nuevo === "entregado" || nuevo === "leido";
+  }
+  return PRIORIDAD_ESTADO[nuevo] > PRIORIDAD_ESTADO[estadoActual];
+}
+
+export function parsearTimestampMeta(rawTs: string | undefined): string {
+  const sec = Number(rawTs);
+  if (Number.isFinite(sec) && sec > 0) {
+    return new Date(sec * 1000).toISOString();
+  }
+  return new Date().toISOString();
+}
+
+export function resumirErrorMeta(errors: MetaStatusEvent["errors"]): string | null {
+  if (!Array.isArray(errors) || errors.length === 0) return null;
+  const first = errors[0];
+  const code = first.code ? `meta_${first.code}` : "meta_error";
+  const detalle = (first.title ?? first.message ?? first.error_data?.details ?? "fallo_entrega").slice(0, 240);
+  return `${code}: ${detalle}`;
+}
+
+export async function calcularClaveEvento(
+  idExterno: string,
+  estadoMeta: EstadoMeta,
+  eventoEn: string,
+  errorMeta: string | null,
+): Promise<string> {
+  const base = `${idExterno}|${estadoMeta}|${eventoEn}|${errorMeta ?? ""}`;
+  const bytes = new TextEncoder().encode(base);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }
 
-interface EventoEstado {
-  id?: string;
-  status?: string;
-  timestamp?: string;
-  errors?: Array<{ code?: number | string; title?: string }>;
-}
+export function crearManejadorWebhook(deps: DependenciasWebhook): (req: Request) => Promise<Response> {
+  return async (req: Request): Promise<Response> => {
+    // 1. Verificación inicial del webhook (GET)
+    if (req.method === "GET") {
+      const url = new URL(req.url);
+      const mode = (url.searchParams.get("hub.mode") ?? "").trim();
+      const token = (url.searchParams.get("hub.verify_token") ?? "").trim();
+      const challenge = url.searchParams.get("hub.challenge") ?? "";
+      const expectedToken = (deps.getEnv("SINOT_WHATSAPP_VERIFY_TOKEN") ?? "").trim();
 
-interface MensajeEntrada {
-  id?: string;
-  status?: string;
-  timestamp?: string;
-  errors?: Array<{ code?: number | string; title?: string }>;
-}
-
-interface Cambio {
-  idExterno: string;
-  estadoMeta: string;
-  hubTimestamp: string | null;
-  errorMeta: string | null;
-}
-
-/** Extracts statuses from top-level and message-change events. */
-function extraerEventos(valor: unknown): EventoEstado[] {
-  const eventos: EventoEstado[] = [];
-  if (Array.isArray(valor)) {
-    for (const item of valor) {
-      if (!item || typeof item !== "object") continue;
-      const ev = item as EventoEstado;
-      if (typeof ev.id === "string" && typeof ev.status === "string") eventos.push(ev);
+      if (mode === "subscribe" && expectedToken && token && timingSafeEqualStr(token, expectedToken) && challenge) {
+        return new Response(challenge, {
+          status: 200,
+          headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+        });
+      }
+      return new Response("Forbidden", { status: 403 });
     }
-  }
-  return eventos;
-}
 
-function eventosDelCuerpo(cuerpo: unknown): EventoEstado[] {
-  const raiz = (cuerpo ?? {}) as Record<string, unknown>;
-  const eventos = extraerEventos(raiz.statuses ?? raiz.status);
-  for (const entrada of Array.isArray(raiz.entry) ? raiz.entry : []) {
-    if (!entrada || typeof entrada !== "object") continue;
-    const entry = entrada as Record<string, unknown>;
-    for (const cambio of Array.isArray(entry.changes) ? entry.changes : []) {
-      if (!cambio || typeof cambio !== "object") continue;
-      const ch = cambio as Record<string, unknown>;
-      if (ch.field !== "messages") continue;
-      const value = (ch.value ?? {}) as Record<string, unknown>;
-      eventos.push(...extraerEventos(value.statuses ?? value.status));
-      const mensajes = Array.isArray(value.messages) ? value.messages : [];
-      for (const mensaje of mensajes as MensajeEntrada[]) {
-        if (mensaje && typeof mensaje.id === "string" && typeof mensaje.status === "string") {
-          eventos.push(mensaje);
+    if (req.method !== "POST") {
+      return json({ ok: false, error: "Método no permitido" }, 405);
+    }
+
+    // 2. Leer cuerpo original (raw body) ANTES de parsear JSON y validar HMAC SHA-256
+    const rawBody = await req.arrayBuffer();
+    const signature = req.headers.get("x-hub-signature-256") ?? "";
+    const appSecret = (deps.getEnv("SINOT_META_APP_SECRET") ?? "").trim();
+
+    const firmaValida = await verificarFirmaMeta(rawBody, signature, appSecret);
+    if (!firmaValida) {
+      console.warn(JSON.stringify({ evento: "sinot_wa_webhook_firma_invalida" }));
+      return json({ ok: false, error: "Firma inválida" }, 403);
+    }
+
+    let payload: MetaWebhookPayload;
+    try {
+      const texto = new TextDecoder().decode(rawBody);
+      payload = texto ? JSON.parse(texto) : {};
+    } catch {
+      return json({ ok: false, error: "JSON inválido" }, 400);
+    }
+
+    const statuses: MetaStatusEvent[] = [];
+    for (const entry of payload.entry ?? []) {
+      for (const change of entry.changes ?? []) {
+        for (const st of change.value?.statuses ?? []) {
+          statuses.push(st);
         }
       }
     }
-  }
-  return eventos;
+
+    if (statuses.length === 0) {
+      return json({ ok: true, procesados: 0, aplicados: 0, pendientes: 0, duplicados: 0, ignorados: 0 }, 200);
+    }
+
+    let aplicados = 0;
+    let pendientes = 0;
+    let duplicados = 0;
+    let ignorados = 0;
+
+    // 3. Persistir todos los eventos (incluyendo huérfanos en sinot_whatsapp_webhook_eventos)
+    //    Solo responde 200 después de confirmar persistencia sin errores.
+    for (const st of statuses) {
+      const wamid = (st.id ?? "").trim();
+      const nuevoEstado = mapearEstadoMeta(st.status);
+      if (!wamid || !nuevoEstado) {
+        ignorados++;
+        continue;
+      }
+
+      const eventoEn = parsearTimestampMeta(st.timestamp);
+      const errorMeta = nuevoEstado === "fallido" ? (resumirErrorMeta(st.errors) ?? "meta_failed") : null;
+      const claveEvento = await calcularClaveEvento(wamid, nuevoEstado, eventoEn, errorMeta);
+
+      const { data, error } = await deps.registrarEvento({
+        clave_evento: claveEvento,
+        id_externo: wamid,
+        estado_meta: nuevoEstado,
+        evento_en: eventoEn,
+        error_meta: errorMeta,
+      });
+
+      if (error || !data) {
+        console.error(JSON.stringify({
+          evento: "sinot_wa_webhook_error_persistencia",
+          id_externo: wamid,
+          estado_meta: nuevoEstado,
+        }));
+        return json({ ok: false, error: "Error al persistir evento de webhook" }, 500);
+      }
+
+      if (data.duplicado || data.estado_proceso === "duplicado") {
+        duplicados++;
+      } else if (data.estado_proceso === "aplicado") {
+        aplicados++;
+      } else if (data.estado_proceso === "pendiente") {
+        pendientes++;
+      } else {
+        ignorados++;
+      }
+    }
+
+    return json({
+      ok: true,
+      procesados: statuses.length,
+      aplicados,
+      pendientes,
+      duplicados,
+      ignorados,
+    }, 200);
+  };
 }
 
-function fechaDe(timestamp: string | undefined): string | null {
-  if (!timestamp || !/^\d+$/.test(timestamp)) return null;
-  const milisegundos = Number(timestamp) * 1000;
-  if (!Number.isFinite(milisegundos)) return null;
-  return new Date(milisegundos).toISOString();
+function crearDependenciasProduccion(): DependenciasWebhook {
+  const urlSb = Deno.env.get("SUPABASE_URL") ?? "";
+  const servicio = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY") ?? "";
+  const admin = urlSb && servicio
+    ? createClient(urlSb, servicio, { auth: { persistSession: false, autoRefreshToken: false } })
+    : null;
+
+  return {
+    getEnv: (name: string) => Deno.env.get(name),
+    registrarEvento: async (ev: EventoWebhookPersistir) => {
+      if (!admin) {
+        return { data: null, error: "Faltan variables de Supabase en el webhook" };
+      }
+      const { data, error } = await admin.rpc("sinot_whatsapp_webhook_registrar", {
+        p_clave_evento: ev.clave_evento,
+        p_id_externo: ev.id_externo,
+        p_estado_meta: ev.estado_meta,
+        p_evento_en: ev.evento_en,
+        p_error_meta: ev.error_meta,
+      });
+      if (error) {
+        return { data: null, error: error.message ?? "Error RPC" };
+      }
+      return { data: data as ResultadoRegistroEvento, error: null };
+    },
+  };
 }
 
-function textoError(errors: EventoEstado["errors"]): string | null {
-  if (!Array.isArray(errors) || errors.length === 0) return null;
-  const primero = errors[0] ?? {};
-  const codigo = primero.code != null ? String(primero.code) : "";
-  const titulo = typeof primero.title === "string" ? primero.title.trim() : "";
-  const detalle = [codigo, titulo].filter(Boolean).join(": ");
-  return (detalle || "error_meta").slice(0, 400);
+if (import.meta.main) {
+  const handler = crearManejadorWebhook(crearDependenciasProduccion());
+  Deno.serve(handler);
 }
-
-Deno.serve(async (req: Request): Promise<Response> => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-
-  if (req.method === "GET") {
-    const url = new URL(req.url);
-    const modo = url.searchParams.get("hub.mode") ?? "";
-    const token = url.searchParams.get("hub.verify_token") ?? "";
-    const challenge = url.searchParams.get("hub.challenge");
-    if (modo !== "subscribe" || !VERIFY_TOKEN || !mismaFirma(token, VERIFY_TOKEN)) {
-      return new Response("Forbidden", { status: 403, headers: CORS });
-    }
-    // challenge puede ser numérico; Meta espera el mismo valor, sin JSON.
-    return new Response(challenge ?? "", {
-      status: 200,
-      headers: { ...CORS, "Content-Type": "text/plain; charset=utf-8" },
-    });
-  }
-
-  if (req.method !== "POST") return json({ ok: false, error: "metodo_no_permitido" }, 405);
-
-  // El body se lee UNA sola vez y en crudo: la firma se calcula sobre estos
-  // bytes exactos, antes de cualquier JSON.parse.
-  let cuerpoCrudo: Uint8Array;
-  try {
-    cuerpoCrudo = new Uint8Array(await req.arrayBuffer());
-  } catch {
-    return json({ ok: false, error: "body_invalido" }, 400);
-  }
-  if (cuerpoCrudo.length === 0) return json({ ok: false, error: "body_vacio" }, 400);
-
-  if (!(await firmaValida(cuerpoCrudo, req.headers.get("X-Hub-Signature-256") ?? ""))) {
-    return json({ ok: false, error: "firma_invalida" }, 403);
-  }
-
-  if (!URL_SB || !SERVICIO) {
-    console.error("sinot-whatsapp-webhook: faltan SUPABASE_URL o clave de servicio");
-    return json({ ok: false, error: "error_interno", detalle: "configuracion_servidor_incompleta" }, 500);
-  }
-
-  let cuerpo: unknown;
-  try {
-    cuerpo = JSON.parse(new TextDecoder().decode(cuerpoCrudo));
-  } catch {
-    return json({ ok: false, error: "json_invalido" }, 400);
-  }
-
-  const cambios = new Map<string, Cambio>();
-  for (const evento of eventosDelCuerpo(cuerpo)) {
-    const idExterno = evento.id?.trim();
-    const estadoMeta = evento.status?.trim();
-    if (!idExterno || !estadoMeta || !(estadoMeta in RANGO_ESTADO_META)) continue;
-    const errorMeta = textoError(evento.errors);
-    const anterior = cambios.get(idExterno);
-    if (anterior && RANGO_ESTADO_META[anterior.estadoMeta] > RANGO_ESTADO_META[estadoMeta]) {
-      // Un "leido" posterior no debe ser sobrescrito por un "entregado" tardío.
-      continue;
-    }
-    cambios.set(idExterno, {
-      idExterno,
-      estadoMeta,
-      hubTimestamp: fechaDe(evento.timestamp),
-      errorMeta,
-    });
-  }
-
-  if (cambios.size === 0) {
-    // Meta reenvía confirmaciones de suscripción u otros eventos sin statuses.
-    return json({ ok: true, actualizados: 0 });
-  }
-
-  const admin = createClient(URL_SB, SERVICIO, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
-  let actualizados = 0;
-  let sinCoincidencia = 0;
-  for (const cambio of cambios.values()) {
-    const { data: fila, error: errorLectura } = await admin
-      .from("sinot_mensajes")
-      .select("id, estado_meta")
-      .eq("id_externo", cambio.idExterno)
-      .maybeSingle();
-    if (errorLectura) {
-      return json({ ok: false, error: "error_consulta", detalle: errorLectura.message }, 500);
-    }
-    if (!fila) {
-      sinCoincidencia++;
-      continue;
-    }
-
-    const estadoActual = typeof fila.estado_meta === "string" ? fila.estado_meta : null;
-    const rangoActual = estadoActual && estadoActual in RANGO_ESTADO_META
-      ? RANGO_ESTADO_META[estadoActual]
-      : 0;
-    const rangoNuevo = RANGO_ESTADO_META[cambio.estadoMeta];
-    if (rangoNuevo <= rangoActual) {
-      // Repeated or backwards state: do not write.
-      continue;
-    }
-
-    const cambiosFila: Record<string, unknown> = {
-      estado_meta: cambio.estadoMeta,
-      error_meta: cambio.errorMeta,
-    };
-    if (cambio.estadoMeta === "entregado") {
-      cambiosFila.entregado_en = cambio.hubTimestamp ?? new Date().toISOString();
-    }
-    if (cambio.estadoMeta === "leido") {
-      cambiosFila.leido_en = cambio.hubTimestamp ?? new Date().toISOString();
-    }
-
-    let consulta = admin
-      .from("sinot_mensajes")
-      .update(cambiosFila)
-      .eq("id", fila.id as string)
-      .eq("id_externo", cambio.idExterno);
-    if (estadoActual) {
-      // Doble barrera: aunque llegue una actualización concurrente, el UPDATE
-      // solo aplica si el estado sigue siendo estrictamente anterior.
-      const estadosPermitidos = Object.entries(RANGO_ESTADO_META)
-        .filter(([estado, rango]) => rango < rangoNuevo && estado !== "fallido")
-        .map(([estado]) => estado);
-      consulta = consulta.in("estado_meta", estadosPermitidos);
-    } else {
-      consulta = consulta.is("estado_meta", null);
-    }
-    const { data: actualizado, error: errorEscritura } = await consulta.select("id").maybeSingle();
-    if (errorEscritura) {
-      return json({ ok: false, error: "error_actualizacion", detalle: errorEscritura.message }, 500);
-    }
-    if (actualizado) actualizados++;
-  }
-
-  return json({ ok: true, actualizados, sin_coincidencia: sinCoincidencia });
-});
