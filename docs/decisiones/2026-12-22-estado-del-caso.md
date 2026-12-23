@@ -6,6 +6,12 @@
 
 La parte de la web está en la rama `feature/RPT-S7-T01-estado-caso` de `rp-tech-frontend`.
 
+## En breve
+
+- **Antes:** el sistema calculaba el estado del caso según lo que pasaba con la visita. La coordinadora no podía elegirlo.
+- **Ahora:** la coordinadora lo elige, desde la lista o desde el detalle, entre cuatro: Abierto por programar, Abierto en curso, Abierto en espera (con motivo) y Cerrado. Cada cambio queda en el historial.
+- Lo que hace el técnico se sigue viendo aparte, debajo de su nombre, como situación de la visita.
+
 ## Qué cambia
 
 | Momento del caso | Antes | Sprint 7 | Esta propuesta (situación de la visita) |
@@ -17,6 +23,22 @@ La parte de la web está en la rama `feature/RPT-S7-T01-estado-caso` de `rp-tech
 | Reporte Pendiente, falta otra visita | Sin técnico | No lo dice | Abierto en curso (Falta programar otra visita) |
 | Atendido, falta la posventa | Terminado | No lo dice | Abierto en curso (Terminado) |
 | Posventa conforme | Cerrado | Cerrado | Cerrado |
+
+## Qué no precisaba el sprint y qué se decidió
+
+Son decisiones del equipo para poder avanzar. Coordinación todavía no las aprueba.
+
+| Lo que faltaba precisar | Lo que se decidió |
+| --- | --- |
+| Qué pasa con el estado automático anterior | Se conserva como situación de la visita |
+| Qué estado lleva un caso con visita para otro día, con otra visita por programar o a la espera de la posventa | Abierto en curso, con la situación al lado |
+| Si el técnico cambia el estado del caso | No, solo la situación de la visita |
+| Si se puede cerrar directamente | No, primero se registra la posventa |
+| Si Anulado es un quinto estado | No, va aparte |
+| Qué pasa con la visita al poner el caso en espera | Si no empezó, se quita, y la pantalla lo avisa antes |
+| Dónde se filtra por estado | En la columna Estado. Las casillas de arriba siguen mostrando la situación de la visita, salvo En espera, que usa el estado del caso |
+
+El detalle de cada punto está en `docs/decisiones/2026-12-22-sprint-7-puntos-por-cerrar.md`.
 
 ## Decisiones
 
@@ -56,4 +78,16 @@ La web de esta rama necesita la migración. Contra una base sin ella, el estado 
 - Base: 1128 pruebas pgTAP aprobadas, 47 de ellas nuevas (`estado_caso.test.sql`). La reversa se ensayó en local.
 - Web: `tsc` sin errores, `eslint` sin errores nuevos y `next build` correcto.
 - En el navegador, con datos ficticios, a 1366×768 y 360×800: cambio de estado, espera con motivo, filtro, cierre con posventa e historial.
-- Sin probar a mano: el cambio desde el detalle, los avisos al cerrar antes de tiempo o pedir otra visita, y el Excel.
+- Desde el detalle del caso, a 1366×768:
+  - pasar de por programar a en curso;
+  - poner en espera un caso con visita: avisa que la visita se quita, exige el motivo y, al cancelar, no cambia nada;
+  - cerrar antes de tiempo: no deja y explica por qué;
+  - cerrar un caso atendido con posventa conforme: queda Cerrado y ya no se puede cambiar.
+- El aviso de otra visita, en un caso atendido, aparece. Se probó cancelar, no confirmar.
+
+## Qué falta
+
+- La respuesta de Coordinación sobre En curso.
+- Probar a mano la descarga del Excel, un caso creado desde el formulario sin técnico ni fecha, y confirmar el aviso de otra visita.
+- Detalle visual: al cancelar una ventana, se encoge un instante antes de cerrarse. No afecta los datos.
+- El pull request de cada repositorio, su revisión y el informe en `docs/entregas/`.
