@@ -183,6 +183,18 @@ Los valores viejos se **renombraron en el mismo registro** (Mantenimiento, Capac
 
 Ojo: `sugerir_modo_servicio` busca el modo por su nombre. Si se renombra un modo de servicio, hay que actualizar esa función.
 
+### Formulario ordenado (RPT-S7-T03)
+
+Desde `20261223100000_rpt_s7_t03_formulario_ordenado.sql`:
+
+- **Cabezales de 1 a 8.** Antes solo se admitían 1, 2, 3, 4, 6 y 8. El check pasó a `between 1 and 8` en `equipos` y en `modelos_equipo`.
+- **La serie es opcional.** `equipos.numero_serie` ya no es obligatoria y la unicidad por empresa es un índice parcial (`where numero_serie is not null`): un cliente puede tener varias máquinas sin serie.
+- **El modo de servicio dice si lleva control de pago.** `modos_servicio.requiere_pago` lo enciende el trigger `a_modos_servico_requiere_pago` para el modo que se llama "Facturado". El formulario muestra el bloque de pago solo con ese modo.
+- **El caso guarda la condición y el monto estimado.** `casos.pago_condicion` (`antes`, `al_terminar`, `despues`) y `casos.pago_monto_estimado`. El trigger `c_casos_validar_pago` los borra si el modo no lleva control de pago. Los pagos registrados y el estado (Pendiente, Parcial o Pagado) son del T02.
+- **La sugerencia avisa si falta la fecha de instalación.** `sugerir_modo_servicio_detalle(equipo)` devuelve el modo, `falta_fecha_instalacion`, `en_garantia` y la antigüedad en meses. `sugerir_modo_servicio(equipo)` sigue devolviendo solo el modo y la usa el trigger del caso. Primero se sugiere la garantía del equipo; sin fecha de instalación el sistema avisa y decide la coordinadora (Punto 5 del Sprint 7).
+
+La reversa está en `docs/reversa/20261223100000_rpt_s7_t03_formulario_ordenado.sql`. La comparación de lo que pedía el sprint y lo que se hizo está en `docs/decisiones/2026-12-23-formulario-ordenado-t03.md`.
+
 ### N° de reporte (RPT-S4-T05)
 
 El N° de reporte (`formato_reporte`, por defecto `RT-AAAA-NNNNN`) se asigna al **programar** la visita, para mostrarlo desde ese momento. `registrar_llegada` conserva ese número; solo asigna uno a los reportes programados antes de este cambio. La migración numeró los reportes abiertos que aún no tenían. `historial_unificado` muestra las visitas del sistema que tienen llegada registrada (antes usaba "tiene número" para lo mismo).
@@ -457,10 +469,10 @@ Una plantilla lista para usar está en `importacion/plantilla.csv`.
 |---|---|
 | `razon_social` | No vacía |
 | `ruc` | Opcional. Si viene, 11 dígitos |
-| `numero_serie` | No vacío |
+| `numero_serie` | Opcional (RPT-S7-T03). Sin serie, el equipo se importa sin ella |
 | `linea` | Existe en el catálogo de la empresa (ignora mayúsculas y tildes) |
 | `cabezal_modelo` | Opcional. Si viene, existe en el catálogo de la empresa |
-| `cabezal_cantidad` | Opcional. Si viene, uno de 1, 2, 3, 4, 6 u 8 |
+| `cabezal_cantidad` | Opcional. Si viene, un número de 1 a 8 (RPT-S7-T03) |
 | `fecha_instalacion` | Opcional (sin ella no se sugiere Garantía del equipo). Si viene, `YYYY-MM-DD`, `DD/MM/YYYY` o `DD-MM-YYYY` |
 | `soporte_vigente` | `true` o `false` |
 
@@ -499,7 +511,7 @@ Las filas válidas del mismo archivo sí se importan.
 
 ### Idempotencia y transacciones
 
-- **Idempotente**: importar dos veces el mismo CSV no crea duplicados; la segunda vez los registros salen como actualizados.
+- **Idempotente**: importar dos veces el mismo CSV no crea duplicados; la segunda vez los registros salen como actualizados. Los equipos se reconocen por su serie, así que **sin serie cada importación vuelve a crear el equipo**.
 - **Transaccional**: los pasos de clientes, contactos, sedes y equipos van en una sola transacción. Si algo falla, no queda ningún cambio a medias.
 
 ### Revisar el resumen

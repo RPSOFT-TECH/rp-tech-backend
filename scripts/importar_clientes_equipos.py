@@ -30,7 +30,8 @@ EXPECTED_HEADERS = [
     "linea", "modelo", "numero_serie", "cabezal_modelo", "cabezal_cantidad", "fecha_instalacion"
 ]
 
-VALID_CABEZAL_CANTIDADES = {1, 2, 3, 4, 6, 8}
+# RPT-S7-T03: de 1 a 8 cabezales.
+VALID_CABEZAL_CANTIDADES = set(range(1, 9))
 
 # =========================================================
 # Utilidades de normalizacion
@@ -226,9 +227,9 @@ class Importador:
             if ruc and not validate_ruc(ruc):
                 errores.append(f"RUC invalido: '{ruc}' (debe ser 11 digitos o quedar vacio)")
 
-            # Numero de serie
-            if not fila['numero_serie'] or not fila['numero_serie'].strip():
-                errores.append("Numero de serie vacío")
+            # Numero de serie: opcional desde RPT-S7-T03. Sin serie, el equipo
+            # se guarda igual (la unicidad solo aplica cuando hay serie).
+            # La linea y el modelo siguen siendo obligatorios.
 
             # Linea
             linea_norm = normalize_text(fila['linea'])
@@ -387,30 +388,32 @@ class Importador:
                             """, (sede_id,))
 
                     # ---- Paso 5: Equipo (upsert por empresa_id + numero_serie) ----
-                    if fila['numero_serie']:
-                        cur.execute("""
-                            insert into public.equipos (
-                                empresa_id, cliente_id, sede_id, linea_id, modelo,
-                                numero_serie, cabezal_modelo_id, cabezal_cantidad, fecha_instalacion
-                            ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                            on conflict (empresa_id, numero_serie) do update set
-                                cliente_id = excluded.cliente_id,
-                                sede_id = excluded.sede_id,
-                                linea_id = excluded.linea_id,
-                                modelo = excluded.modelo,
-                                cabezal_modelo_id = excluded.cabezal_modelo_id,
-                                cabezal_cantidad = excluded.cabezal_cantidad,
-                                fecha_instalacion = excluded.fecha_instalacion,
-                                actualizado_en = now()
-                            returning id, (xmax = 0) as creado
-                        """, (self.empresa_id, cliente_id, sede_id, fila['_linea_id'],
-                              fila['modelo'], fila['numero_serie'], fila['_cabezal_id'],
-                              fila['_cabezal_cant'], fila['_fecha']))
-                        eq = cur.fetchone()
-                        if eq['creado']:
-                            self.stats['equipos_creados'] += 1
-                        else:
-                            self.stats['equipos_actualizados'] += 1
+                    # RPT-S7-T03: la serie es opcional. Con serie, el upsert usa
+                    # el índice parcial; sin serie, el equipo se inserta nuevo.
+                    serie = (fila['numero_serie'] or '').strip() or None
+                    cur.execute("""
+                        insert into public.equipos (
+                            empresa_id, cliente_id, sede_id, linea_id, modelo,
+                            numero_serie, cabezal_modelo_id, cabezal_cantidad, fecha_instalacion
+                        ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        on conflict (empresa_id, numero_serie) where numero_serie is not null do update set
+                            cliente_id = excluded.cliente_id,
+                            sede_id = excluded.sede_id,
+                            linea_id = excluded.linea_id,
+                            modelo = excluded.modelo,
+                            cabezal_modelo_id = excluded.cabezal_modelo_id,
+                            cabezal_cantidad = excluded.cabezal_cantidad,
+                            fecha_instalacion = excluded.fecha_instalacion,
+                            actualizado_en = now()
+                        returning id, (xmax = 0) as creado
+                    """, (self.empresa_id, cliente_id, sede_id, fila['_linea_id'],
+                          fila['modelo'], serie, fila['_cabezal_id'],
+                          fila['_cabezal_cant'], fila['_fecha']))
+                    eq = cur.fetchone()
+                    if eq['creado']:
+                        self.stats['equipos_creados'] += 1
+                    else:
+                        self.stats['equipos_actualizados'] += 1
 
             self.conn.commit()
             print("Transaccion commit: importación completada.")

@@ -148,15 +148,15 @@ select lives_ok(
   'Se acepta un número de serie nuevo en la misma empresa');
 
 -- =========================================================
--- 14-15. Cantidad de cabezales: solo 1, 2, 3, 4, 6 u 8
+-- 14-15. Cantidad de cabezales: de 1 a 8 (RPT-S7-T03)
 -- =========================================================
 select throws_ok(
   $$ insert into public.equipos (empresa_id, cliente_id, linea_id, modelo, numero_serie, cabezal_cantidad) values
        ((select id from emp where nombre = 'RP Tech Demo'),
         (select id from public.clientes where razon_social = 'CERO S.A.C.'),
         (select id from cat where tipo = 'linea' and nombre = 'Sublimación' and empresa_id = (select id from emp where nombre = 'RP Tech Demo')),
-        'DTG 5000', 'SN-5000', 5) $$,
-  '23514', null, 'Se rechaza una cantidad de cabezales de 5');
+        'DTG 5000', 'SN-5000', 9) $$,
+  '23514', null, 'Se rechaza una cantidad de cabezales de 9');
 
 select lives_ok(
   $$ insert into public.equipos (empresa_id, cliente_id, linea_id, modelo, numero_serie, cabezal_cantidad) values
